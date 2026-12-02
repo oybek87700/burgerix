@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>BurgeriX — Telegram Mini App</title>
+    <!-- Telegram WebApp SDK (Majburiy) -->
+    <script src="https://telegram.org/js/telegram-web-app.js"></script>
+    <link rel="stylesheet" href="style.css">
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+</head>
+<body>
+
+    <!-- MINI APP HEADER -->
+    <header class="tg-header">
+        <div class="tg-top-row">
+            <div class="user-greeting">
+                <span class="logo-mini"><i class="fa-solid fa-burger"></i> BurgeriX</span>
+                <p id="tgUserName">Xush kelibsiz!</p>
+            </div>
+            <button class="cart-pill" id="openCartBtn">
+                <i class="fa-solid fa-bag-shopping"></i>
+                <span id="cartCount">0</span>
+            </button>
+        </div>
+
+        <!-- Delivery / Takeaway & Manzil -->
+        <div class="tg-controls">
+            <div class="order-type-toggle">
+                <button class="toggle-btn active" data-type="delivery">🛵 Yetkazish</button>
+                <button class="toggle-btn" data-type="takeaway">🛍 Olib ketish</button>
+            </div>
+            <button class="location-pill" id="locationBtn">
+                <i class="fa-solid fa-location-dot"></i>
+                <span id="selectedRegion">Toshkent</span>
+            </button>
+        </div>
+    </header>
+
+    <!-- KICHIK PROMO BANNER -->
+    <div class="tg-promo">
+        <div class="promo-info">
+            <span class="promo-tag">100% Halol</span>
+            <h3>Birinchi buyurtmaga -20%</h3>
+            <p>Promokod: <b>BURGERIX</b></p>
+        </div>
+        <img src="https://images.unsplash.com/photo-1568901346375-23c9450c58cd?auto=format&fit=crop&w=300&q=80" alt="Burger">
+    </div>
+
+    <!-- STICKY KATEGORIYALAR VA TEGLAR -->
+    <nav class="sticky-nav">
+        <div class="categories" id="categoryTabs">
+            <button class="cat-btn active" data-category="all">Barchasi</button>
+            <button class="cat-btn" data-category="beef">Mol go'shtli</button>
+            <button class="cat-btn" data-category="chicken">Tovuq go'shtli</button>
+            <button class="cat-btn" data-category="combo">Kombo Set</button>
+            <button class="cat-btn" data-category="snacks">Sneklar</button>
+            <button class="cat-btn" data-category="drinks">Ichimliklar</button>
+        </div>
+
+        <div class="tag-filters">
+            <button class="tag-filter" data-tag="spicy">🌶 Achchiq</button>
+            <button class="tag-filter" data-tag="cheese">🧀 Pishloqli</button>
+            <button class="tag-filter" data-tag="new">✨ Yangi</button>
+        </div>
+    </nav>
+
+    <!-- MAHSULOTLAR RO'YXATI (2 ustunli mobil grid) -->
+    <main class="tg-main">
+        <div class="products-grid" id="productsGrid">
+            <!-- JS orqali yuklanadi -->
+        </div>
+    </main>
+
+    <!-- SAVAT OYNASI (Bottom Sheet uslubida) -->
+    <div class="cart-overlay" id="cartOverlay"></div>
+    <aside class="cart-sheet" id="cartSheet">
+        <div class="sheet-handle"></div>
+        <div class="cart-header">
+            <h3>Savat</h3>
+            <button class="close-btn" id="closeCartBtn"><i class="fa-solid fa-xmark"></i></button>
+        </div>
+
+        <div class="cart-items" id="cartItemsContainer"></div>
+
+        <div class="cart-footer">
+            <div class="cart-summary">
+                <span>Jami:</span>
+                <strong id="cartTotal">0 so'm</strong>
+            </div>
+            <!-- Brauzerda test qilish uchun zaxira tugma (Telegramda MainButton ishlaydi) -->
+            <button class="btn-primary full-width" id="fallbackCheckoutBtn">Buyurtmani tasdiqlash</button>
+        </div>
+    </aside>
+
+    <!-- MANZIL TANLASH MODALI -->
+    <div class="modal" id="locationModal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h3>Manzilni kiriting</h3>
+                <button class="close-btn" id="closeModalBtn"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+            <select id="citySelect" class="modal-input">
+                <option value="Toshkent">Toshkent</option>
+                <option value="Samarqand">Samarqand</option>
+                <option value="Andijon">Andijon</option>
+            </select>
+            <input type="text" id="addressInput" class="modal-input" placeholder="Ko'cha, uy raqami yoki mo'ljal...">
+            <input type="tel" id="phoneInput" class="modal-input" placeholder="Telefon: +998 90 123 45 67">
+            <button class="btn-primary full-width" id="saveAddressBtn">Saqlash</button>
+        </div>
+    </div>
+
+    <script src="script.js"></script>
+</body>
+</html>
