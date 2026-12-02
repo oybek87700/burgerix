@@ -4,32 +4,29 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <title>BurgeriX — Telegram Mini App</title>
-    <!-- Telegram WebApp SDK (Majburiy) -->
     <script src="https://telegram.org/js/telegram-web-app.js"></script>
     <link rel="stylesheet" href="style.css">
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
 </head>
-<body>
+<body class="light-theme">
 
-    <!-- MINI APP HEADER -->
+    <!-- HEADER (Til tanlash olib tashlandi, Kunduz/Tun tugmasi qo'shildi) -->
     <header class="tg-header">
         <div class="tg-top-row">
             <div class="user-greeting">
                 <span class="logo-mini"><i class="fa-solid fa-burger"></i> BurgeriX</span>
                 <p id="tgUserName">Xush kelibsiz!</p>
             </div>
-            <button class="cart-pill" id="openCartBtn">
-                <i class="fa-solid fa-bag-shopping"></i>
-                <span id="cartCount">0</span>
+            <button class="theme-toggle-btn" id="themeToggleBtn" title="Kunduz / Tun rejimi">
+                <i class="fa-solid fa-moon" id="themeIcon"></i>
             </button>
         </div>
 
-        <!-- Delivery / Takeaway & Manzil -->
         <div class="tg-controls">
             <div class="order-type-toggle">
-                <button class="toggle-btn active" data-type="delivery">🛵 Yetkazish</button>
-                <button class="toggle-btn" data-type="takeaway">🛍 Olib ketish</button>
+                <button class="toggle-btn active" data-type="delivery" data-i18n="delivery">🛵 Yetkazish</button>
+                <button class="toggle-btn" data-type="takeaway" data-i18n="takeaway">🛍 Olib ketish</button>
             </div>
             <button class="location-pill" id="locationBtn">
                 <i class="fa-solid fa-location-dot"></i>
@@ -38,67 +35,158 @@
         </div>
     </header>
 
-    <!-- KICHIK PROMO BANNER -->
-    <div class="tg-promo">
-        <div class="promo-info">
-            <span class="promo-tag">100% Halol</span>
-            <h3>Birinchi buyurtmaga -20%</h3>
-            <p>Promokod: <b>BURGERIX</b></p>
+    <!-- 1-BO'LIM: ASOSIY (Promo + Tavsiya etilganlar + Katalog) -->
+    <div id="tab-home" class="tab-view active">
+        <div class="tg-promo">
+            <div class="promo-info">
+                <span class="promo-tag">100% Halol</span>
+                <h3 data-i18n="promo_title">Birinchi buyurtmaga -20%</h3>
+                <p>Promokod: <b>BURGERIX</b></p>
+            </div>
+            <img src="https://images.unsplash.com/photo-1568901346375-23c9450c58cd?auto=format&fit=crop&w=300&q=80" alt="Burger">
         </div>
-        <img src="https://images.unsplash.com/photo-1568901346375-23c9450c58cd?auto=format&fit=crop&w=300&q=80" alt="Burger">
+
+        <div class="section-label">
+            <h3 data-i18n="popular_title">🔥 Mashhur taomlar</h3>
+            <button class="see-all-btn" onclick="switchTab('menu')" data-i18n="see_all">Barchasi →</button>
+        </div>
+        <div class="products-grid" id="homeProductsGrid"></div>
     </div>
 
-    <!-- STICKY KATEGORIYALAR VA TEGLAR -->
-    <nav class="sticky-nav">
-        <div class="categories" id="categoryTabs">
-            <button class="cat-btn active" data-category="all">Barchasi</button>
-            <button class="cat-btn" data-category="beef">Mol go'shtli</button>
-            <button class="cat-btn" data-category="chicken">Tovuq go'shtli</button>
-            <button class="cat-btn" data-category="combo">Kombo Set</button>
-            <button class="cat-btn" data-category="snacks">Sneklar</button>
-            <button class="cat-btn" data-category="drinks">Ichimliklar</button>
-        </div>
-
-        <div class="tag-filters">
-            <button class="tag-filter" data-tag="spicy">🌶 Achchiq</button>
-            <button class="tag-filter" data-tag="cheese">🧀 Pishloqli</button>
-            <button class="tag-filter" data-tag="new">✨ Yangi</button>
-        </div>
-    </nav>
-
-    <!-- MAHSULOTLAR RO'YXATI (2 ustunli mobil grid) -->
-    <main class="tg-main">
-        <div class="products-grid" id="productsGrid">
-            <!-- JS orqali yuklanadi -->
-        </div>
-    </main>
-
-    <!-- SAVAT OYNASI (Bottom Sheet uslubida) -->
-    <div class="cart-overlay" id="cartOverlay"></div>
-    <aside class="cart-sheet" id="cartSheet">
-        <div class="sheet-handle"></div>
-        <div class="cart-header">
-            <h3>Savat</h3>
-            <button class="close-btn" id="closeCartBtn"><i class="fa-solid fa-xmark"></i></button>
-        </div>
-
-        <div class="cart-items" id="cartItemsContainer"></div>
-
-        <div class="cart-footer">
-            <div class="cart-summary">
-                <span>Jami:</span>
-                <strong id="cartTotal">0 so'm</strong>
+    <!-- 2-BO'LIM: MENYU (To'liq kategoriya va teglar bilan) -->
+    <div id="tab-menu" class="tab-view">
+        <nav class="sticky-nav">
+            <div class="categories" id="categoryTabs">
+                <button class="cat-btn active" data-category="all" data-i18n="cat_all">Barchasi</button>
+                <button class="cat-btn" data-category="beef" data-i18n="cat_beef">Mol go'shtli</button>
+                <button class="cat-btn" data-category="chicken" data-i18n="cat_chicken">Tovuq go'shtli</button>
+                <button class="cat-btn" data-category="combo" data-i18n="cat_combo">Kombo Set</button>
+                <button class="cat-btn" data-category="snacks" data-i18n="cat_snacks">Sneklar</button>
+                <button class="cat-btn" data-category="drinks" data-i18n="cat_drinks">Ichimliklar</button>
             </div>
-            <!-- Brauzerda test qilish uchun zaxira tugma (Telegramda MainButton ishlaydi) -->
-            <button class="btn-primary full-width" id="fallbackCheckoutBtn">Buyurtmani tasdiqlash</button>
+
+            <div class="tag-filters">
+                <button class="tag-filter" data-tag="spicy" data-i18n="tag_spicy">🌶 Achchiq</button>
+                <button class="tag-filter" data-tag="cheese" data-i18n="tag_cheese">🧀 Pishloqli</button>
+                <button class="tag-filter" data-tag="new" data-i18n="tag_new">✨ Yangi</button>
+            </div>
+        </nav>
+
+        <div class="tg-main">
+            <div class="products-grid" id="menuProductsGrid"></div>
         </div>
-    </aside>
+    </div>
+
+    <!-- 3-BO'LIM: SAVAT -->
+    <div id="tab-cart" class="tab-view">
+        <div class="page-container">
+            <h2 class="page-title" data-i18n="nav_cart">Savat</h2>
+            <div id="cartItemsContainer"></div>
+
+            <div class="cart-summary-card" id="cartSummaryCard" style="display:none;">
+                <div class="summary-row">
+                    <span data-i18n="delivery_type">Buyurtma turi:</span>
+                    <strong id="summaryOrderType">Yetkazish</strong>
+                </div>
+                <div class="summary-row">
+                    <span data-i18n="address_label">Manzil:</span>
+                    <strong id="summaryAddress">Toshkent</strong>
+                </div>
+                <div class="summary-row total-row">
+                    <span data-i18n="total_label">Jami summa:</span>
+                    <strong id="cartTotal">0 so'm</strong>
+                </div>
+                <button class="btn-primary full-width" id="checkoutBtn" data-i18n="order_btn">Buyurtma berish</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 4-BO'LIM: BUYURTMALARIM -->
+    <div id="tab-orders" class="tab-view">
+        <div class="page-container">
+            <h2 class="page-title" data-i18n="nav_orders">Buyurtmalarim</h2>
+            <div id="ordersListContainer"></div>
+        </div>
+    </div>
+
+    <!-- 5-BO'LIM: PROFIL (Til tanlash shu yerda) -->
+    <div id="tab-profile" class="tab-view">
+        <div class="page-container">
+            <div class="profile-card">
+                <div class="profile-avatar">
+                    <i class="fa-solid fa-user"></i>
+                </div>
+                <h3 id="profileName">Foydalanuvchi</h3>
+                <p id="profileUsername">@burgerix_mijoz</p>
+            </div>
+
+            <div class="settings-group">
+                <div class="setting-item">
+                    <div class="setting-left">
+                        <i class="fa-solid fa-globe"></i>
+                        <span data-i18n="lang_label">Ilova tili</span>
+                    </div>
+                    <select id="langSelect" class="profile-select">
+                        <option value="uz" selected>O'zbekcha (Lotin)</option>
+                        <option value="ru">Русский</option>
+                        <option value="en">English</option>
+                    </select>
+                </div>
+
+                <div class="setting-item">
+                    <div class="setting-left">
+                        <i class="fa-solid fa-circle-half-stroke"></i>
+                        <span data-i18n="theme_label">Mavzu (Kunduz / Tun)</span>
+                    </div>
+                    <button class="mode-switch-pill" id="profileThemeBtn">Kunduzgi</button>
+                </div>
+
+                <div class="setting-item" onclick="document.getElementById('locationModal').classList.add('open')">
+                    <div class="setting-left">
+                        <i class="fa-solid fa-map-location-dot"></i>
+                        <span data-i18n="my_address">Mening manzilim</span>
+                    </div>
+                    <span class="setting-arrow" id="profileAddressPreview">Toshkent ›</span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- PASTKI NAVIGATSIYA: 4 ta bo'lim + alohida dumaloq Profil -->
+    <div class="bottom-bar-wrapper">
+        <nav class="bottom-nav">
+            <button class="nav-item active" data-tab="home" onclick="switchTab('home')">
+                <i class="fa-solid fa-house"></i>
+                <span data-i18n="nav_home">Asosiy</span>
+            </button>
+            <button class="nav-item" data-tab="menu" onclick="switchTab('menu')">
+                <i class="fa-solid fa-utensils"></i>
+                <span data-i18n="nav_menu">Menyu</span>
+            </button>
+            <button class="nav-item" data-tab="cart" onclick="switchTab('cart')">
+                <div class="nav-icon-wrap">
+                    <i class="fa-solid fa-bag-shopping"></i>
+                    <span class="nav-badge" id="navCartBadge">0</span>
+                </div>
+                <span data-i18n="nav_cart">Savat</span>
+            </button>
+            <button class="nav-item" data-tab="orders" onclick="switchTab('orders')">
+                <i class="fa-solid fa-receipt"></i>
+                <span data-i18n="nav_orders">Buyurtmalarim</span>
+            </button>
+        </nav>
+
+        <!-- Yonidagi alohida dumaloq Profil tugmasi -->
+        <button class="profile-circle-btn" id="profileCircleBtn" onclick="switchTab('profile')" title="Profil">
+            <i class="fa-solid fa-user"></i>
+        </button>
+    </div>
 
     <!-- MANZIL TANLASH MODALI -->
     <div class="modal" id="locationModal">
         <div class="modal-content">
             <div class="modal-header">
-                <h3>Manzilni kiriting</h3>
+                <h3 data-i18n="enter_address">Manzilni kiriting</h3>
                 <button class="close-btn" id="closeModalBtn"><i class="fa-solid fa-xmark"></i></button>
             </div>
             <select id="citySelect" class="modal-input">
@@ -108,7 +196,7 @@
             </select>
             <input type="text" id="addressInput" class="modal-input" placeholder="Ko'cha, uy raqami yoki mo'ljal...">
             <input type="tel" id="phoneInput" class="modal-input" placeholder="Telefon: +998 90 123 45 67">
-            <button class="btn-primary full-width" id="saveAddressBtn">Saqlash</button>
+            <button class="btn-primary full-width" id="saveAddressBtn" data-i18n="save_btn">Saqlash</button>
         </div>
     </div>
 
