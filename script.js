@@ -1,29 +1,117 @@
-// Telegram WebApp obyektini ishga tushirish
 const tg = window.Telegram ? window.Telegram.WebApp : null;
 
 if (tg) {
     tg.ready();
-    tg.expand(); // Mini App'ni to'liq ekranga ochish
+    tg.expand();
 
-    // Foydalanuvchi ismini Telegram profilidan olish
     const user = tg.initDataUnsafe?.user;
-    if (user && user.first_name) {
+    if (user) {
         document.getElementById("tgUserName").textContent = `Salom, ${user.first_name}!`;
+        document.getElementById("profileName").textContent = `${user.first_name} ${user.last_name || ""}`.trim();
+        if (user.username) {
+            document.getElementById("profileUsername").textContent = `@${user.username}`;
+        }
     }
-
-    // Telegram MainButton sozlamalari
-    tg.MainButton.setParams({
-        color: "#FF5500",
-        text_color: "#FFFFFF"
-    });
-
-    // Telegram MainButton bosilganda buyurtmani botga yuborish
-    tg.MainButton.onClick(() => {
-        submitOrderToTelegram();
-    });
 }
 
-// Mahsulotlar bazasi
+// Tillar lug'ati (Default: O'zbekcha Lotin)
+const translations = {
+    uz: {
+        delivery: "🛵 Yetkazish",
+        takeaway: "🛍 Olib ketish",
+        promo_title: "Birinchi buyurtmaga -20%",
+        popular_title: "🔥 Mashhur taomlar",
+        see_all: "Barchasi →",
+        cat_all: "Barchasi",
+        cat_beef: "Mol go'shtli",
+        cat_chicken: "Tovuq go'shtli",
+        cat_combo: "Kombo Set",
+        cat_snacks: "Sneklar",
+        cat_drinks: "Ichimliklar",
+        tag_spicy: "🌶 Achchiq",
+        tag_cheese: "🧀 Pishloqli",
+        tag_new: "✨ Yangi",
+        nav_home: "Asosiy",
+        nav_menu: "Menyu",
+        nav_cart: "Savat",
+        nav_orders: "Buyurtmalarim",
+        add_btn: "+ Qo'shish",
+        lang_label: "Ilova tili",
+        theme_label: "Mavzu (Kunduz / Tun)",
+        my_address: "Mening manzilim",
+        delivery_type: "Buyurtma turi:",
+        address_label: "Manzil:",
+        total_label: "Jami summa:",
+        order_btn: "Buyurtma berish",
+        enter_address: "Manzilni kiriting",
+        save_btn: "Saqlash"
+    },
+    ru: {
+        delivery: "🛵 Доставка",
+        takeaway: "🛍 Самовывоз",
+        promo_title: "Скидка -20% на первый заказ",
+        popular_title: "🔥 Популярные блюда",
+        see_all: "Все →",
+        cat_all: "Все",
+        cat_beef: "Говядина",
+        cat_chicken: "Курица",
+        cat_combo: "Комбо Сеты",
+        cat_snacks: "Снеки",
+        cat_drinks: "Напитки",
+        tag_spicy: "🌶 Острое",
+        tag_cheese: "🧀 Сырное",
+        tag_new: "✨ Новинка",
+        nav_home: "Главная",
+        nav_menu: "Меню",
+        nav_cart: "Корзина",
+        nav_orders: "Мои заказы",
+        add_btn: "+ Добавить",
+        lang_label: "Язык приложения",
+        theme_label: "Тема (День / Ночь)",
+        my_address: "Мой адрес",
+        delivery_type: "Тип заказа:",
+        address_label: "Адрес:",
+        total_label: "Итого:",
+        order_btn: "Оформить заказ",
+        enter_address: "Введите адрес",
+        save_btn: "Сохранить"
+    },
+    en: {
+        delivery: "🛵 Delivery",
+        takeaway: "🛍 Takeaway",
+        promo_title: "-20% off first order",
+        popular_title: "🔥 Popular dishes",
+        see_all: "See all →",
+        cat_all: "All",
+        cat_beef: "Beef",
+        cat_chicken: "Chicken",
+        cat_combo: "Combo Sets",
+        cat_snacks: "Snacks",
+        cat_drinks: "Drinks",
+        tag_spicy: "🌶 Spicy",
+        tag_cheese: "🧀 Cheesy",
+        tag_new: "✨ New",
+        nav_home: "Home",
+        nav_menu: "Menu",
+        nav_cart: "Cart",
+        nav_orders: "My Orders",
+        add_btn: "+ Add",
+        lang_label: "App Language",
+        theme_label: "Theme (Day / Night)",
+        my_address: "My Address",
+        delivery_type: "Order type:",
+        address_label: "Address:",
+        total_label: "Total:",
+        order_btn: "Place Order",
+        enter_address: "Enter address",
+        save_btn: "Save"
+    }
+};
+
+let currentLang = "uz";
+let isDarkMode = false;
+
+// Mahsulotlar
 const products = [
     {
         id: 1,
@@ -100,141 +188,223 @@ const products = [
 ];
 
 let cart = [];
+let ordersHistory = JSON.parse(localStorage.getItem("burgerix_orders") || "[]");
 let activeCategory = "all";
 let activeTag = null;
 let orderType = "delivery";
 let userAddress = "Toshkent";
 let userPhone = "";
 
-const productsGrid = document.getElementById("productsGrid");
+// Kartochka HTML generatsiyasi (+ Qo'shish yoki - [son] +)
+function createProductCardHTML(product) {
+    const inCart = cart.find(i => i.id === product.id);
+    const badges = product.tags.map(tag => {
+        if (tag === "new") return `<span class="badge badge-new">Yangi</span>`;
+        if (tag === "spicy") return `<span class="badge badge-spicy">Achchiq</span>`;
+        if (tag === "cheese") return `<span class="badge badge-cheese">Pishloqli</span>`;
+        return "";
+    }).join("");
 
-// Mahsulotlarni chiqarish
-function renderProducts() {
+    const actionControl = inCart
+        ? `<div class="card-counter">
+               <button onclick="changeQty(${product.id}, -1)">−</button>
+               <span>${inCart.qty}</span>
+               <button onclick="changeQty(${product.id}, 1)">+</button>
+           </div>`
+        : `<button class="add-btn" onclick="addToCart(${product.id})">${translations[currentLang].add_btn}</button>`;
+
+    return `
+        <div class="product-card">
+            <div class="card-badges">${badges}</div>
+            <img src="${product.image}" alt="${product.name}" class="product-img">
+            <div class="product-info">
+                <h3 class="product-title">${product.name}</h3>
+                <p class="product-desc">${product.desc}</p>
+                <span class="product-price">${product.price.toLocaleString()} so'm</span>
+                ${actionControl}
+            </div>
+        </div>
+    `;
+}
+
+// Barcha mahsulot gridlarini yangilash
+function renderAllGrids() {
+    // 1. Asosiy sahifa (dastlabki 4 ta mashhur taom)
+    const homeGrid = document.getElementById("homeProductsGrid");
+    homeGrid.innerHTML = products.slice(0, 4).map(createProductCardHTML).join("");
+
+    // 2. Menyu sahifasi (filtrlangan)
     const filtered = products.filter(item => {
         const matchCat = activeCategory === "all" || item.category === activeCategory;
         const matchTag = !activeTag || item.tags.includes(activeTag);
         return matchCat && matchTag;
     });
-
-    productsGrid.innerHTML = filtered.map(product => {
-        const badges = product.tags.map(tag => {
-            if (tag === "new") return `<span class="badge badge-new">Yangi</span>`;
-            if (tag === "spicy") return `<span class="badge badge-spicy">Achchiq</span>`;
-            if (tag === "cheese") return `<span class="badge badge-cheese">Pishloqli</span>`;
-            return "";
-        }).join("");
-
-        return `
-            <div class="product-card">
-                <div class="card-badges">${badges}</div>
-                <img src="${product.image}" alt="${product.name}" class="product-img">
-                <div class="product-info">
-                    <h3 class="product-title">${product.name}</h3>
-                    <p class="product-desc">${product.desc}</p>
-                    <span class="product-price">${product.price.toLocaleString()} so'm</span>
-                    <button class="add-btn" onclick="addToCart(${product.id})">+ Qo'shish</button>
-                </div>
-            </div>
-        `;
-    }).join("");
+    const menuGrid = document.getElementById("menuProductsGrid");
+    menuGrid.innerHTML = filtered.map(createProductCardHTML).join("");
 }
 
-// Savatga qo'shish + Telegram Haptic Feedback (tebranish)
+// Savatga qo'shish va miqdorni o'zgartirish
 function addToCart(id) {
-    if (tg && tg.HapticFeedback) {
-        tg.HapticFeedback.impactOccurred("light");
-    }
-
+    if (tg?.HapticFeedback) tg.HapticFeedback.impactOccurred("light");
     const product = products.find(p => p.id === id);
-    const existing = cart.find(i => i.id === id);
-
-    if (existing) {
-        existing.qty += 1;
-    } else {
-        cart.push({ ...product, qty: 1 });
-    }
-    updateCartUI();
+    cart.push({ ...product, qty: 1 });
+    refreshUI();
 }
 
 function changeQty(id, delta) {
-    if (tg && tg.HapticFeedback) {
-        tg.HapticFeedback.selectionChanged();
-    }
-
+    if (tg?.HapticFeedback) tg.HapticFeedback.selectionChanged();
     const item = cart.find(i => i.id === id);
     if (!item) return;
     item.qty += delta;
     if (item.qty <= 0) {
         cart = cart.filter(i => i.id !== id);
     }
-    updateCartUI();
+    refreshUI();
 }
 
-function updateCartUI() {
+function refreshUI() {
+    renderAllGrids();
+    updateCartPage();
+}
+
+// Savat sahifasini yangilash
+function updateCartPage() {
     const totalItems = cart.reduce((sum, i) => sum + i.qty, 0);
     const totalPrice = cart.reduce((sum, i) => sum + (i.price * i.qty), 0);
 
-    document.getElementById("cartCount").textContent = totalItems;
+    document.getElementById("navCartBadge").textContent = totalItems;
     document.getElementById("cartTotal").textContent = `${totalPrice.toLocaleString()} so'm`;
+    document.getElementById("summaryAddress").textContent = userAddress;
+    document.getElementById("summaryOrderType").textContent = orderType === "delivery" ? "Yetkazish" : "Olib ketish";
 
     const container = document.getElementById("cartItemsContainer");
+    const summaryCard = document.getElementById("cartSummaryCard");
+
     if (cart.length === 0) {
-        container.innerHTML = `<p style="text-align:center; color:#64748B; padding:25px 0;">Savatingiz bo'sh</p>`;
-        if (tg) tg.MainButton.hide();
+        container.innerHTML = `<p style="text-align:center; color:var(--hint-color); padding:40px 0;">Savatingiz hozircha bo'sh 🍔</p>`;
+        summaryCard.style.display = "none";
     } else {
+        summaryCard.style.display = "block";
         container.innerHTML = cart.map(item => `
-            <div class="cart-item">
+            <div class="cart-item-card">
                 <div>
                     <strong style="font-size:14px;">${item.name}</strong>
-                    <div style="font-size:12px; color:#64748B;">${(item.price * item.qty).toLocaleString()} so'm</div>
+                    <div style="font-size:12px; color:var(--hint-color);">${(item.price * item.qty).toLocaleString()} so'm</div>
                 </div>
-                <div class="cart-item-controls">
-                    <button class="qty-btn" onclick="changeQty(${item.id}, -1)">-</button>
-                    <strong>${item.qty}</strong>
-                    <button class="qty-btn" onclick="changeQty(${item.id}, 1)">+</button>
+                <div class="card-counter" style="width:96px; height:32px;">
+                    <button onclick="changeQty(${item.id}, -1)" style="width:24px; height:24px;">−</button>
+                    <span>${item.qty}</span>
+                    <button onclick="changeQty(${item.id}, 1)" style="width:24px; height:24px;">+</button>
                 </div>
             </div>
         `).join("");
-
-        // Telegram pastki asosiy tugmasini ko'rsatish
-        if (tg) {
-            tg.MainButton.setText(`Buyurtma berish • ${totalPrice.toLocaleString()} so'm`);
-            tg.MainButton.show();
-        }
     }
 }
 
-// Buyurtmani Telegram botga uzatish funksiyasi
-function submitOrderToTelegram() {
+// Buyurtmalar tarixini ko'rsatish
+function renderOrders() {
+    const container = document.getElementById("ordersListContainer");
+    if (ordersHistory.length === 0) {
+        container.innerHTML = `<p style="text-align:center; color:var(--hint-color); padding:40px 0;">Sizda hali buyurtmalar yo'q</p>`;
+        return;
+    }
+
+    container.innerHTML = ordersHistory.map(ord => `
+        <div class="order-card" style="flex-direction:column; align-items:flex-start; gap:6px;">
+            <div style="display:flex; justify-content:space-between; width:100%;">
+                <strong>Buyurtma #${ord.id}</strong>
+                <span style="color:var(--secondary); font-size:12px; font-weight:700;">Qabul qilindi ✓</span>
+            </div>
+            <div style="font-size:12px; color:var(--hint-color);">${ord.date} • ${ord.address}</div>
+            <div style="font-size:13px;">${ord.itemsText}</div>
+            <strong style="color:var(--primary); font-size:14px;">${ord.total.toLocaleString()} so'm</strong>
+        </div>
+    `).join("");
+}
+
+// Buyurtma berish
+document.getElementById("checkoutBtn").addEventListener("click", () => {
     if (cart.length === 0) return;
 
-    const orderData = {
-        order_type: orderType,
+    const total = cart.reduce((sum, i) => sum + (i.price * i.qty), 0);
+    const newOrder = {
+        id: Math.floor(1000 + Math.random() * 9000),
+        date: new Date().toLocaleString("uz-UZ"),
         address: userAddress,
-        phone: userPhone,
-        items: cart.map(i => ({ name: i.name, qty: i.qty, price: i.price })),
-        total: cart.reduce((sum, i) => sum + (i.price * i.qty), 0)
+        itemsText: cart.map(i => `${i.name} (${i.qty}x)`).join(", "),
+        total: total
     };
 
+    ordersHistory.unshift(newOrder);
+    localStorage.setItem("burgerix_orders", JSON.stringify(ordersHistory));
+
     if (tg && tg.initData) {
-        // Telegram botga JSON ma'lumot yuborish (KeyboardButton web_app orqali ochilganda)
-        tg.sendData(JSON.stringify(orderData));
+        tg.sendData(JSON.stringify(newOrder));
     } else {
-        // Brauzerda yoki Inline tugma orqali ochilganda
-        alert(`Buyurtma tayyor!\nManzil: ${userAddress}\nJami: ${orderData.total.toLocaleString()} so'm`);
-        cart = [];
-        updateCartUI();
-        closeCart();
+        alert("Buyurtmangiz qabul qilindi!");
+    }
+
+    cart = [];
+    refreshUI();
+    renderOrders();
+    switchTab("orders");
+});
+
+// Bo'limlar (Tablar) o'rtasida almashish
+function switchTab(tabName) {
+    document.querySelectorAll(".tab-view").forEach(v => v.classList.remove("active"));
+    document.getElementById(`tab-${tabName}`).classList.add("active");
+
+    document.querySelectorAll(".nav-item").forEach(btn => {
+        btn.classList.toggle("active", btn.dataset.tab === tabName);
+    });
+
+    const profileBtn = document.getElementById("profileCircleBtn");
+    profileBtn.classList.toggle("active", tabName === "profile");
+
+    if (tabName === "orders") renderOrders();
+    window.scrollTo(0, 0);
+}
+
+// KUNDUZ VA TUN REJIMI
+function toggleTheme() {
+    isDarkMode = !isDarkMode;
+    document.body.classList.toggle("dark-theme", isDarkMode);
+    document.body.classList.toggle("light-theme", !isDarkMode);
+
+    const icon = document.getElementById("themeIcon");
+    const profileBtn = document.getElementById("profileThemeBtn");
+    if (isDarkMode) {
+        icon.className = "fa-solid fa-sun";
+        profileBtn.textContent = "Tungi rejim 🌙";
+    } else {
+        icon.className = "fa-solid fa-moon";
+        profileBtn.textContent = "Kunduzgi ☀️";
     }
 }
 
-// Kategoriya va teglar
+document.getElementById("themeToggleBtn").addEventListener("click", toggleTheme);
+document.getElementById("profileThemeBtn").addEventListener("click", toggleTheme);
+
+// TILNI O'ZGARTIRISH (Profil ichida, default: uz)
+document.getElementById("langSelect").addEventListener("change", (e) => {
+    currentLang = e.target.value;
+    document.querySelectorAll("[data-i18n]").forEach(el => {
+        const key = el.dataset.i18n;
+        if (translations[currentLang][key]) {
+            el.textContent = translations[currentLang][key];
+        }
+    });
+    renderAllGrids();
+});
+
+// Kategoriya va teg filtrlar
 document.querySelectorAll(".cat-btn").forEach(btn => {
     btn.addEventListener("click", () => {
         document.querySelectorAll(".cat-btn").forEach(b => b.classList.remove("active"));
         btn.classList.add("active");
         activeCategory = btn.dataset.category;
-        renderProducts();
+        renderAllGrids();
     });
 });
 
@@ -248,7 +418,7 @@ document.querySelectorAll(".tag-filter").forEach(btn => {
             btn.classList.add("active");
             activeTag = btn.dataset.tag;
         }
-        renderProducts();
+        renderAllGrids();
     });
 });
 
@@ -258,26 +428,9 @@ document.querySelectorAll(".toggle-btn").forEach(btn => {
         document.querySelectorAll(".toggle-btn").forEach(b => b.classList.remove("active"));
         btn.classList.add("active");
         orderType = btn.dataset.type;
+        updateCartPage();
     });
 });
-
-// Savatni ochish/yopish
-const cartSheet = document.getElementById("cartSheet");
-const cartOverlay = document.getElementById("cartOverlay");
-
-document.getElementById("openCartBtn").addEventListener("click", () => {
-    cartSheet.classList.add("open");
-    cartOverlay.classList.add("open");
-});
-
-function closeCart() {
-    cartSheet.classList.remove("open");
-    cartOverlay.classList.remove("open");
-}
-
-document.getElementById("closeCartBtn").addEventListener("click", closeCart);
-cartOverlay.addEventListener("click", closeCart);
-document.getElementById("fallbackCheckoutBtn").addEventListener("click", submitOrderToTelegram);
 
 // Manzil modali
 const locationModal = document.getElementById("locationModal");
@@ -290,13 +443,11 @@ document.getElementById("saveAddressBtn").addEventListener("click", () => {
     userPhone = document.getElementById("phoneInput").value.trim();
     userAddress = addr ? `${city}, ${addr}` : city;
     document.getElementById("selectedRegion").textContent = userAddress;
+    document.getElementById("profileAddressPreview").textContent = `${userAddress} ›`;
     locationModal.classList.remove("open");
+    updateCartPage();
 });
 
-// Telegram ichida "Buyurtmani tasdiqlash" zaxira tugmasini yashirish (chunki MainButton bor)
-if (tg && tg.initData) {
-    document.getElementById("fallbackCheckoutBtn").style.display = "none";
-}
-
-renderProducts();
-updateCartUI();
+// Dastlabki ishga tushirish
+refreshUI();
+renderOrders();
