@@ -1,0 +1,316 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<title>BurgeriX Admin</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+  :root {
+    --bg: #f5f5f7; --card: #fff; --text: #1c1c1e; --hint: #6b7280; --line: #e5e7eb;
+    --primary: #ff5a1f; --ok: #16a34a; --bad: #dc2626; --blue: #2563eb;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #111214; --card: #1c1d20; --text: #f2f2f3; --hint: #9ca3af; --line: #2d2f34; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; background: var(--bg); color: var(--text); }
+  header { position: sticky; top: 0; z-index: 5; background: var(--card); border-bottom: 1px solid var(--line); padding: 10px 14px; }
+  h1 { font-size: 17px; margin: 0 0 8px; }
+  .stats { display: flex; gap: 8px; margin-bottom: 8px; }
+  .stat { flex: 1; background: var(--bg); border-radius: 10px; padding: 6px 10px; }
+  .stat b { display: block; font-size: 17px; }
+  .stat span { font-size: 12px; color: var(--hint); }
+  .tabs, .chips { display: flex; gap: 6px; overflow-x: auto; }
+  button { font: inherit; cursor: pointer; border: 0; border-radius: 10px; padding: 8px 12px; background: var(--bg); color: var(--text); }
+  button.active { background: var(--primary); color: #fff; }
+  button.primary { background: var(--primary); color: #fff; }
+  button.ok { background: var(--ok); color: #fff; }
+  button.bad { background: var(--bad); color: #fff; }
+  button.small { padding: 5px 10px; font-size: 13px; }
+  main { padding: 12px 14px 40px; max-width: 900px; margin: 0 auto; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 12px; margin-bottom: 10px; }
+  .row { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .hint { color: var(--hint); font-size: 13px; }
+  .badge { font-size: 12px; font-weight: 700; padding: 3px 8px; border-radius: 99px; background: var(--bg); white-space: nowrap; }
+  .actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+  ul { margin: 8px 0; padding-left: 18px; }
+  input, select, textarea { width: 100%; font: inherit; padding: 9px 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); color: var(--text); margin-top: 6px; }
+  label { display: block; font-size: 13px; color: var(--hint); margin-top: 8px; }
+  .inline label { display: inline-flex; align-items: center; gap: 4px; margin-right: 10px; color: var(--text); }
+  .inline input { width: auto; margin: 0; }
+  img.thumb { width: 44px; height: 44px; object-fit: cover; border-radius: 8px; background: var(--bg); }
+  .off { opacity: .5; }
+  .hidden { display: none; }
+  .empty { text-align: center; color: var(--hint); padding: 40px 0; }
+</style>
+</head>
+<body>
+<header>
+  <h1>🍔 BurgeriX Admin</h1>
+  <div class="stats">
+    <div class="stat"><b id="stActive">–</b><span>Faol buyurtma</span></div>
+    <div class="stat"><b id="stOrders">–</b><span>Bugun</span></div>
+    <div class="stat"><b id="stRevenue">–</b><span>Tushum (so'm)</span></div>
+  </div>
+  <div class="tabs">
+    <button class="active" data-tab="orders">Buyurtmalar</button>
+    <button data-tab="products">Menyu</button>
+  </div>
+</header>
+
+<main>
+  <section id="tab-orders">
+    <div class="chips" id="filters" style="margin-bottom:10px"></div>
+    <div id="orders"></div>
+  </section>
+
+  <section id="tab-products" class="hidden">
+    <div class="card">
+      <div class="row">
+        <b>Yetkazish narxi (so'm)</b>
+        <button class="small primary" id="saveFee">Saqlash</button>
+      </div>
+      <input id="feeInput" type="number" min="0" step="1000">
+    </div>
+
+    <div class="row" style="margin:12px 0">
+      <b>Mahsulotlar</b>
+      <button class="small primary" id="addProduct">+ Yangi</button>
+    </div>
+
+    <div class="card hidden" id="form">
+      <b id="formTitle">Mahsulot</b>
+      <label>Nomi<input id="fName"></label>
+      <label>Kategoriya<select id="fCategory"></select></label>
+      <label>Narxi (so'm)<input id="fPrice" type="number" min="0" step="500"></label>
+      <label>Tavsif<textarea id="fDesc" rows="2"></textarea></label>
+      <label>Rasm (URL)<input id="fImage" placeholder="https://..."></label>
+      <label>Teglar</label>
+      <div class="inline" id="fTags"></div>
+      <div class="inline" style="margin-top:8px"><label><input type="checkbox" id="fActive"> Menyuda ko'rinsin</label></div>
+      <div class="actions">
+        <button class="primary" id="fSave">Saqlash</button>
+        <button id="fCancel">Bekor</button>
+      </div>
+    </div>
+
+    <div id="products"></div>
+  </section>
+</main>
+
+<script>
+const tg = window.Telegram && window.Telegram.WebApp;
+if (tg) { tg.ready(); tg.expand(); }
+
+const STATUS_BTN = {
+  accepted: ['✅ Qabul qilish', 'ok'],
+  cooking: ['👨‍🍳 Tayyorlash', ''],
+  ready: ['🍔 Tayyor', 'ok'],
+  delivering: ['🛵 Yetkazishga', ''],
+  done: ['🏁 Yakunlash', 'ok'],
+  cancelled: ['❌ Bekor qilish', 'bad'],
+};
+const FILTERS = [['active', 'Faol'], ['new', 'Yangi'], ['cooking', 'Tayyorlanmoqda'], ['done', 'Yakunlangan'], ['cancelled', 'Bekor'], ['all', 'Hammasi']];
+const TAG_LABELS = { new: 'Yangi', spicy: 'Achchiq', cheese: 'Pishloqli' };
+
+let token = sessionStorage.getItem('adm_token') || '';
+let filter = 'active';
+let knownNew = null;
+let meta = { categories: [], tags: [] };
+let editingId = null;
+
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const money = (n) => Number(n).toLocaleString('en-US').replace(/,/g, ' ');
+const time = (iso) => new Date(iso).toLocaleString('uz-UZ', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit', timeZone: 'Asia/Tashkent' });
+
+async function api(path, opt = {}) {
+  const headers = { 'Content-Type': 'application/json' };
+  if (tg && tg.initData) headers.Authorization = 'tma ' + tg.initData;
+  else if (token) headers['x-admin-token'] = token;
+
+  const r = await fetch('/api/admin' + path, { ...opt, headers });
+  if ((r.status === 401 || r.status === 403) && !(tg && tg.initData)) {
+    token = prompt('Admin kaliti (ADMIN_TOKEN):') || '';
+    sessionStorage.setItem('adm_token', token);
+    if (token) return api(path, opt);
+  }
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(data.error || r.statusText);
+  return data;
+}
+
+function beep() {
+  try {
+    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    const o = ctx.createOscillator();
+    o.frequency.value = 880;
+    o.connect(ctx.destination);
+    o.start();
+    setTimeout(() => { o.stop(); ctx.close(); }, 250);
+  } catch (e) { /* ovoz ixtiyoriy */ }
+}
+
+// ---------------------------------------------------------------- Buyurtmalar
+function renderFilters() {
+  $('filters').innerHTML = FILTERS.map(([k, label]) =>
+    `<button data-f="${k}" class="${k === filter ? 'active' : ''}">${label}</button>`).join('');
+}
+
+async function loadStats() {
+  const s = await api('/stats');
+  $('stActive').textContent = s.active;
+  $('stOrders').textContent = s.orders;
+  $('stRevenue').textContent = money(s.revenue);
+}
+
+async function loadOrders() {
+  const orders = await api('/orders?status=' + filter);
+  const newCount = orders.filter((o) => o.status === 'new').length;
+  if (knownNew !== null && newCount > knownNew) beep();
+  knownNew = newCount;
+
+  $('orders').innerHTML = orders.length ? orders.map((o) => `
+    <div class="card">
+      <div class="row">
+        <b>#${o.id} • ${o.type === 'delivery' ? '🛵 Yetkazish' : '🛍 Olib ketish'}</b>
+        <span class="badge">${esc(o.statusLabel)}</span>
+      </div>
+      <div class="hint">${time(o.created_at)} • ${esc(o.user_name)}${o.username ? ' @' + esc(o.username) : ''} • ${esc(o.phone)}</div>
+      ${o.address ? `<div>📍 ${esc(o.address)}</div>` : ''}
+      <ul>${o.items.map((i) => `<li>${esc(i.name)} × <b>${i.qty}</b></li>`).join('')}</ul>
+      ${o.comment ? `<div class="hint">💬 ${esc(o.comment)}</div>` : ''}
+      <div class="row"><b>${money(o.total)} so'm</b>${o.delivery_fee ? `<span class="hint">yetkazish: ${money(o.delivery_fee)}</span>` : ''}</div>
+      ${o.next.length ? `<div class="actions">${o.next.map((to) =>
+        `<button class="small ${STATUS_BTN[to][1]}" data-id="${o.id}" data-to="${to}">${STATUS_BTN[to][0]}</button>`).join('')}</div>` : ''}
+    </div>`).join('') : '<div class="empty">Buyurtmalar yo\'q</div>';
+}
+
+$('filters').addEventListener('click', (e) => {
+  const f = e.target.dataset.f;
+  if (!f) return;
+  filter = f; knownNew = null;
+  renderFilters(); loadOrders().catch(alertErr);
+});
+
+$('orders').addEventListener('click', async (e) => {
+  const { id, to } = e.target.dataset;
+  if (!id) return;
+  if (to === 'cancelled' && !confirm(`#${id} buyurtmani bekor qilasizmi?`)) return;
+  try {
+    await api(`/orders/${id}/status`, { method: 'POST', body: JSON.stringify({ status: to }) });
+  } catch (err) { alert(err.message); }
+  refresh();
+});
+
+// ---------------------------------------------------------------- Menyu
+async function loadProducts() {
+  const d = await api('/products');
+  meta = d;
+  $('feeInput').value = d.deliveryFee;
+  $('fCategory').innerHTML = d.categories.map((c) => `<option value="${c}">${c}</option>`).join('');
+  $('fTags').innerHTML = d.tags.map((t) => `<label><input type="checkbox" value="${t}"> ${TAG_LABELS[t] || t}</label>`).join('');
+
+  $('products').innerHTML = d.products.map((p) => `
+    <div class="card ${p.active ? '' : 'off'}">
+      <div class="row">
+        <div class="row" style="justify-content:flex-start">
+          <img class="thumb" src="${esc(p.image)}" alt="" onerror="this.style.visibility='hidden'">
+          <div><b>${esc(p.name)}</b><div class="hint">${esc(p.category)} • ${money(p.price)} so'm${p.active ? '' : ' • yashirin'}</div></div>
+        </div>
+        <div class="actions" style="margin:0">
+          <button class="small" data-edit="${p.id}">✏️</button>
+          <button class="small" data-toggle="${p.id}">${p.active ? '🙈' : '👁'}</button>
+          <button class="small bad" data-del="${p.id}">🗑</button>
+        </div>
+      </div>
+    </div>`).join('');
+  window.__products = d.products;
+}
+
+function openForm(p) {
+  editingId = p ? p.id : null;
+  $('formTitle').textContent = p ? 'Mahsulotni tahrirlash' : 'Yangi mahsulot';
+  $('fName').value = p ? p.name : '';
+  $('fCategory').value = p ? p.category : meta.categories[0];
+  $('fPrice').value = p ? p.price : '';
+  $('fDesc').value = p ? p.desc : '';
+  $('fImage').value = p ? p.image : '';
+  $('fActive').checked = p ? p.active : true;
+  document.querySelectorAll('#fTags input').forEach((i) => { i.checked = !!(p && p.tags.includes(i.value)); });
+  $('form').classList.remove('hidden');
+  $('form').scrollIntoView({ behavior: 'smooth' });
+}
+
+function formData(extra = {}) {
+  return {
+    name: $('fName').value,
+    category: $('fCategory').value,
+    price: $('fPrice').value,
+    desc: $('fDesc').value,
+    image: $('fImage').value,
+    active: $('fActive').checked,
+    tags: [...document.querySelectorAll('#fTags input:checked')].map((i) => i.value),
+    ...extra,
+  };
+}
+
+$('addProduct').onclick = () => openForm(null);
+$('fCancel').onclick = () => $('form').classList.add('hidden');
+$('fSave').onclick = async () => {
+  try {
+    if (editingId) await api('/products/' + editingId, { method: 'PUT', body: JSON.stringify(formData()) });
+    else await api('/products', { method: 'POST', body: JSON.stringify(formData()) });
+    $('form').classList.add('hidden');
+    await loadProducts();
+  } catch (err) { alert(err.message); }
+};
+
+$('products').addEventListener('click', async (e) => {
+  const t = e.target.dataset;
+  const find = (id) => window.__products.find((p) => p.id === Number(id));
+  try {
+    if (t.edit) openForm(find(t.edit));
+    else if (t.toggle) {
+      const p = find(t.toggle);
+      await api('/products/' + p.id, { method: 'PUT', body: JSON.stringify({ ...p, active: !p.active }) });
+      await loadProducts();
+    } else if (t.del) {
+      if (!confirm("Mahsulotni o'chirasizmi?")) return;
+      await api('/products/' + t.del, { method: 'DELETE' });
+      await loadProducts();
+    }
+  } catch (err) { alert(err.message); }
+});
+
+$('saveFee').onclick = async () => {
+  try {
+    await api('/settings', { method: 'PUT', body: JSON.stringify({ deliveryFee: $('feeInput').value }) });
+    alert('Saqlandi');
+  } catch (err) { alert(err.message); }
+};
+
+// ---------------------------------------------------------------- Umumiy
+function alertErr(err) { console.error(err); }
+
+document.querySelector('.tabs').addEventListener('click', (e) => {
+  const tab = e.target.dataset.tab;
+  if (!tab) return;
+  document.querySelectorAll('.tabs button').forEach((b) => b.classList.toggle('active', b === e.target));
+  $('tab-orders').classList.toggle('hidden', tab !== 'orders');
+  $('tab-products').classList.toggle('hidden', tab !== 'products');
+  if (tab === 'products') loadProducts().catch(alertErr);
+});
+
+function refresh() {
+  loadStats().catch(alertErr);
+  if (!$('tab-orders').classList.contains('hidden')) loadOrders().catch(alertErr);
+}
+
+renderFilters();
+refresh();
+setInterval(refresh, 5000);
+</script>
+</body>
+</html>
