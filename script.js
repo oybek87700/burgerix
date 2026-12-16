@@ -1,5 +1,26 @@
 const tg = window.Telegram ? window.Telegram.WebApp : null;
 
+// Backend manzili config.js da. Bo'sh bo'lsa, ilova eski (faqat qurilmada saqlanadigan) rejimda ishlaydi.
+const API_URL = (window.BURGERIX_API || "").replace(/\/$/, "");
+
+async function apiFetch(path, options = {}) {
+    const headers = { "Content-Type": "application/json" };
+    if (tg && tg.initData) headers["Authorization"] = `tma ${tg.initData}`;
+    const res = await fetch(`${API_URL}${path}`, { ...options, headers });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || "Xatolik yuz berdi");
+    return data;
+}
+
+function notify(message) {
+    if (tg && tg.showAlert && tg.initData) tg.showAlert(message);
+    else alert(message);
+}
+
+function escapeHtml(s) {
+    return String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+
 if (tg) {
     tg.ready();
     tg.expand();
@@ -111,8 +132,8 @@ const translations = {
 let currentLang = "uz";
 let isDarkMode = false;
 
-// Mahsulotlar
-const products = [
+// Mahsulotlar (backend ulangan bo'lsa, loadMenu() ularni serverdan almashtiradi)
+let products = [
     {
         id: 1,
         name: "BurgeriX Signature",
@@ -301,31 +322,111 @@ function updateCartPage() {
     }
 }
 
+// Menyuni serverdan yuklash
+async function loadMenu() {
+    if (!API_URL) return;
+    try {
+        const data = await apiFetch("/api/menu");
+        if (Array.isArray(data.products) && data.products.length) {
+            products = data.products;
+            // Menyudan olib tashlangan mahsulotlarni savatdan ham olib tashlaymiz
+            cart = cart.filter(i => products.some(p => p.id === i.id));
+            refreshUI();
+        }
+    } catch (err) {
+        console.warn("Menyuni yuklab bo'lmadi, standart menyu ishlatiladi", err);
+    }
+}
+
+const ORDER_STATUS_UZ = {
+    new: "Yangi 🆕",
+    accepted: "Qabul qilindi ✓",
+    cooking: "Tayyorlanmoqda 👨‍🍳",
+    ready: "Tayyor 🍔",
+    delivering: "Yo'lda 🛵",
+    done: "Yakunlandi 🏁",
+    cancelled: "Bekor qilindi ❌"
+};
+
 // Buyurtmalar tarixini ko'rsatish
-function renderOrders() {
+async function renderOrders() {
     const container = document.getElementById("ordersListContainer");
-    if (ordersHistory.length === 0) {
+    let list = ordersHistory;
+
+    if (API_URL && tg && tg.initData) {
+        try {
+            const remote = await apiFetch("/api/my-orders");
+            list = remote.map(o => ({
+                id: o.id,
+                date: new Date(o.createdAt).toLocaleString("uz-UZ"),
+                address: o.type === "delivery" ? o.address : "Olib ketish",
+                itemsText: o.itemsText,
+                total: o.total,
+                status: o.status
+            }));
+        } catch (err) {
+            console.warn("Buyurtmalarni yuklab bo'lmadi", err);
+        }
+    }
+
+    if (list.length === 0) {
         container.innerHTML = `<p style="text-align:center; color:var(--hint-color); padding:40px 0;">Sizda hali buyurtmalar yo'q</p>`;
         return;
     }
 
-    container.innerHTML = ordersHistory.map(ord => `
+    container.innerHTML = list.map(ord => `
         <div class="order-card" style="flex-direction:column; align-items:flex-start; gap:6px;">
             <div style="display:flex; justify-content:space-between; width:100%;">
                 <strong>Buyurtma #${ord.id}</strong>
-                <span style="color:var(--secondary); font-size:12px; font-weight:700;">Qabul qilindi ✓</span>
+                <span style="color:var(--secondary); font-size:12px; font-weight:700;">${ORDER_STATUS_UZ[ord.status] || "Qabul qilindi ✓"}</span>
             </div>
-            <div style="font-size:12px; color:var(--hint-color);">${ord.date} • ${ord.address}</div>
-            <div style="font-size:13px;">${ord.itemsText}</div>
+            <div style="font-size:12px; color:var(--hint-color);">${escapeHtml(ord.date)} • ${escapeHtml(ord.address)}</div>
+            <div style="font-size:13px;">${escapeHtml(ord.itemsText)}</div>
             <strong style="color:var(--primary); font-size:14px;">${ord.total.toLocaleString()} so'm</strong>
         </div>
     `).join("");
 }
 
 // Buyurtma berish
-document.getElementById("checkoutBtn").addEventListener("click", () => {
-    if (cart.length === 0) return;
+const checkoutBtn = document.getElementById("checkoutBtn");
+checkoutBtn.addEventListener("click", async () => {
+    if (cart.length === 0 || checkoutBtn.disabled) return;
 
+    // Backend ulangan: buyurtma serverga yuboriladi (narxni server o'zi hisoblaydi)
+    if (API_URL) {
+        if (userPhone.replace(/\D/g, "").length < 9) {
+            locationModal.classList.add("open");
+            notify("Iltimos, telefon raqamingizni kiriting");
+            return;
+        }
+
+        checkoutBtn.disabled = true;
+        try {
+            await apiFetch("/api/orders", {
+                method: "POST",
+                body: JSON.stringify({
+                    items: cart.map(i => ({ id: i.id, qty: i.qty })),
+                    type: orderType,
+                    address: userAddress,
+                    phone: userPhone,
+                    comment: document.getElementById("commentInput").value.trim()
+                })
+            });
+            if (tg?.HapticFeedback) tg.HapticFeedback.notificationOccurred("success");
+            cart = [];
+            document.getElementById("commentInput").value = "";
+            refreshUI();
+            await renderOrders();
+            switchTab("orders");
+        } catch (err) {
+            notify(err.message);
+        } finally {
+            checkoutBtn.disabled = false;
+        }
+        return;
+    }
+
+    // Eski rejim (backend yo'q): faqat shu qurilmada saqlanadi
     const total = cart.reduce((sum, i) => sum + (i.price * i.qty), 0);
     const newOrder = {
         id: Math.floor(1000 + Math.random() * 9000),
@@ -451,3 +552,9 @@ document.getElementById("saveAddressBtn").addEventListener("click", () => {
 // Dastlabki ishga tushirish
 refreshUI();
 renderOrders();
+loadMenu();
+
+// Buyurtmalar sahifasi ochiq bo'lsa, holatlar vaqti-vaqti bilan yangilanib turadi
+setInterval(() => {
+    if (API_URL && document.getElementById("tab-orders").classList.contains("active")) renderOrders();
+}, 15000);

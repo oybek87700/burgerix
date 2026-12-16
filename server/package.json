@@ -1,0 +1,22 @@
+{
+  "name": "burgerix-server",
+  "version": "1.0.0",
+  "private": true,
+  "description": "BurgeriX backend: API, Telegram bot (oshpazlar guruhi) va admin panel",
+  "type": "module",
+  "main": "src/index.js",
+  "scripts": {
+    "start": "node src/index.js",
+    "dev": "node --watch src/index.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "better-sqlite3": "^11.5.0",
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.5",
+    "express": "^4.21.0",
+    "grammy": "^1.30.0"
+  }
+}
