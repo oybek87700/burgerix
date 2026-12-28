@@ -204,6 +204,15 @@ app.use('/api/admin', admin);
 // Admin panel (statik)
 app.use('/admin', express.static(path.join(__dirname, '..', 'public', 'admin')));
 
+// Mijoz ilovasi (Mini App) ham shu serverdan beriladi: bitta manzil yetarli (sinov uchun qulay).
+// Faqat ro'yxatdagi fayllar beriladi, server/.env kabi fayllar hech qachon ochilmaydi.
+const SITE_ROOT = path.join(__dirname, '..', '..');
+const SITE_FILES = ['index.html', 'script.js', 'style.css', 'config.js'];
+app.get('/', (req, res) => res.sendFile(path.join(SITE_ROOT, 'index.html')));
+for (const file of SITE_FILES) {
+  app.get(`/${file}`, (req, res) => res.sendFile(path.join(SITE_ROOT, file)));
+}
+
 // ---------------------------------------------------------------- Xatolar
 
 app.use((req, res) => res.status(404).json({ error: 'Topilmadi' }));
