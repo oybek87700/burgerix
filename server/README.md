@@ -13,6 +13,22 @@ npm start
 
 Node.js 18 yoki yangiroq kerak. Server HTTPS orqali ochiq bo'lishi shart (Telegram Mini App faqat HTTPS bilan ishlaydi): VPS + Nginx/Caddy, Railway, Render va hokazo.
 
+## Bepul sinov: o'z kompyuteringizda + Cloudflare Tunnel
+
+Server mijoz ilovasini (`/`) va admin panelni (`/admin/`) o'zi beradi, shuning uchun bitta manzil yetarli.
+Kompyuter yoqiq va internetga ulangan bo'lishi kerak.
+
+1. Node.js 20+ (nodejs.org), Git va `cloudflared` o'rnating
+   (Windows: `winget install Cloudflare.cloudflared`, Mac: `brew install cloudflared`).
+2. `git clone https://github.com/oybek87700/burgerix.git`, so'ng `cd burgerix/server && npm install`.
+3. `cp .env.example .env` (Windows: `copy .env.example .env`).
+4. **1-terminal:** `cloudflared tunnel --url http://localhost:3000`. Chiqqan `https://....trycloudflare.com` manzilni nusxalang.
+5. `.env` ga yozing: `BOT_TOKEN`, `ADMIN_IDS`, `PUBLIC_URL` va `WEBAPP_URL` (ikkalasiga ham shu tunnel manzili).
+6. **2-terminal:** `npm start`.
+7. Guruhga botni admin qilib qo'shib `/chatid` yozing, ID ni `.env` ga `KITCHEN_CHAT_ID` qilib yozing va serverni qayta ishga tushiring.
+
+Eslatma: bepul tunnel manzili har yoqilganda o'zgaradi. O'zgarsa, `.env` dagi `PUBLIC_URL` va `WEBAPP_URL` ni yangilab, serverni qayta ishga tushiring. Doimiy ishlash uchun VPS ishlating.
+
 ## Sozlash qadamlari
 
 1. **Bot:** @BotFather da bot oching, tokenni `BOT_TOKEN` ga yozing.
