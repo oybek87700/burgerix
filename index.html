@@ -142,7 +142,15 @@
                     <button class="mode-switch-pill" id="profileThemeBtn">Kunduzgi</button>
                 </div>
 
-                <div class="setting-item" onclick="document.getElementById('locationModal').classList.add('open')">
+                <div class="setting-item" onclick="openPhoneEditor()">
+                    <div class="setting-left">
+                        <i class="fa-solid fa-phone"></i>
+                        <span>Telefon raqamim</span>
+                    </div>
+                    <span class="setting-arrow" id="profilePhonePreview">Kiritilmagan ›</span>
+                </div>
+
+                <div class="setting-item" onclick="openAddressEditor()">
                     <div class="setting-left">
                         <i class="fa-solid fa-map-location-dot"></i>
                         <span data-i18n="my_address">Mening manzilim</span>
@@ -201,6 +209,69 @@
         </div>
     </div>
 
+    <!-- BIRINCHI KIRISH: telefon (Telegram kontakti) → tasdiq → joylashuv → manzil -->
+    <div class="onboarding" id="onboarding" data-lenis-prevent hidden>
+        <div class="ob-card">
+            <button class="ob-close" id="obClose" aria-label="Yopish" hidden><i class="fa-solid fa-xmark"></i></button>
+            <div class="ob-progress" aria-hidden="true"><span></span><span></span><span></span></div>
+
+            <!-- 1. Raqamni ulashish -->
+            <section class="ob-step active" data-step="phone">
+                <div class="ob-icon"><i class="fa-solid fa-mobile-screen-button"></i></div>
+                <h2>Telefon raqamingiz</h2>
+                <p class="ob-text">Buyurtmangiz haqida xabar berishimiz uchun raqamingizni Telegram orqali ulashing.</p>
+                <button class="btn-primary full-width" id="obShareContact">📱 Raqamni ulashish</button>
+                <button class="btn-ghost full-width" id="obOpenBot" hidden>Botga o'tish</button>
+                <p class="ob-note" id="obPhoneNote"></p>
+            </section>
+
+            <!-- 2. Tasdiqlash -->
+            <section class="ob-step" data-step="confirm">
+                <div class="ob-icon"><i class="fa-solid fa-circle-check"></i></div>
+                <h2 id="obConfirmTitle">Bu sizning raqamingizmi?</h2>
+                <div class="ob-number" id="obNumber"></div>
+                <button class="btn-primary full-width" id="obConfirmYes">Ha, tasdiqlayman</button>
+                <button class="btn-ghost full-width" id="obConfirmNo">Yo'q, boshqa raqam kiritaman</button>
+            </section>
+
+            <!-- 2b. Boshqa raqam -->
+            <section class="ob-step" data-step="other">
+                <div class="ob-icon"><i class="fa-solid fa-phone"></i></div>
+                <h2>Boshqa raqam</h2>
+                <p class="ob-text">Siz bilan bog'lanish mumkin bo'lgan raqamni kiriting.</p>
+                <input type="tel" id="obOtherInput" class="modal-input" placeholder="+998 90 123 45 67" inputmode="tel" autocomplete="tel">
+                <p class="ob-error" id="obOtherError"></p>
+                <button class="btn-primary full-width" id="obOtherNext">Davom etish</button>
+                <button class="btn-ghost full-width" id="obOtherBack">Orqaga</button>
+            </section>
+
+            <!-- 3. Joylashuv -->
+            <section class="ob-step" data-step="location">
+                <div class="ob-icon"><i class="fa-solid fa-location-dot"></i></div>
+                <h2>Yetkazish manzili</h2>
+                <p class="ob-text">Joylashuvingizni ulashing, manzilni o'zimiz aniqlaymiz.</p>
+                <button class="btn-primary full-width" id="obShareLocation">📍 Joylashuvni ulashish</button>
+                <button class="btn-ghost full-width" id="obManualAddress">Manzilni o'zim yozaman</button>
+                <button class="ob-link" id="obSkipLocation">Olib ketaman, hozircha o'tkazib yuborish</button>
+                <p class="ob-note" id="obLocationNote"></p>
+            </section>
+
+            <!-- 4. Manzilni tasdiqlash -->
+            <section class="ob-step" data-step="address">
+                <div class="ob-icon"><i class="fa-solid fa-house-circle-check"></i></div>
+                <h2 id="obAddressTitle">Manzilingiz to'g'rimi?</h2>
+                <textarea id="obAddressInput" class="modal-input" rows="3" maxlength="300" placeholder="Ko'cha, uy, kvartira, mo'ljal"></textarea>
+                <p class="ob-note" id="obAddressHint"></p>
+                <p class="ob-error" id="obAddressError"></p>
+                <button class="btn-primary full-width" id="obAddressYes">Ha, tasdiqlayman</button>
+                <button class="btn-ghost full-width" id="obAddressRetry">Joylashuvni qayta yuborish</button>
+            </section>
+        </div>
+    </div>
+
+    <!-- Silliq skroll va sekin animatsiyalar (versiyalar qat'iy belgilangan) -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/lenis@1.1.18/dist/lenis.min.js"></script>
     <script src="config.js"></script>
     <script src="script.js"></script>
 </body>

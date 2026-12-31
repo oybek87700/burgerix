@@ -35,6 +35,44 @@ if (tg) {
     }
 }
 
+// ================= SILLIQ SKROLL (Lenis) va SEKIN ANIMATSIYALAR (GSAP) =================
+// Animatsiyalar kam va sekin: sahifa almashganda, birinchi ochilganda va qadamlar almashganda.
+// Kutubxonalar yuklanmasa yoki foydalanuvchi "harakatni kamaytirish"ni yoqsa, hammasi shunchaki o'chadi.
+const reduceMotion = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+const hasGsap = typeof gsap !== "undefined" && !reduceMotion;
+
+let lenis = null;
+if (typeof Lenis !== "undefined" && !reduceMotion) {
+    lenis = new Lenis({ lerp: 0.07, smoothWheel: true, wheelMultiplier: 0.8 });
+    if (typeof gsap !== "undefined") {
+        gsap.ticker.add((time) => lenis.raf(time * 1000));
+        gsap.ticker.lagSmoothing(0);
+    } else {
+        const raf = (time) => { lenis.raf(time); requestAnimationFrame(raf); };
+        requestAnimationFrame(raf);
+    }
+}
+
+const motion = {
+    fadeIn(target, duration = 0.9, y = 14) {
+        if (!hasGsap || !target) return;
+        gsap.fromTo(target, { opacity: 0, y }, { opacity: 1, y: 0, duration, ease: "power2.out", clearProps: "opacity,transform" });
+    },
+    stagger(targets, duration = 0.9, each = 0.1) {
+        if (!hasGsap || !targets || !targets.length) return;
+        gsap.fromTo(targets, { opacity: 0, y: 18 }, { opacity: 1, y: 0, duration, ease: "power2.out", stagger: each, clearProps: "opacity,transform" });
+    }
+};
+
+function animateGrid(gridId) {
+    motion.stagger(document.querySelectorAll(`#${gridId} .product-card`));
+}
+
+function scrollToTop() {
+    if (lenis) lenis.scrollTo(0, { immediate: true });
+    else window.scrollTo(0, 0);
+}
+
 // Tillar lug'ati (Default: O'zbekcha Lotin)
 const translations = {
     uz: {
@@ -392,11 +430,15 @@ const checkoutBtn = document.getElementById("checkoutBtn");
 checkoutBtn.addEventListener("click", async () => {
     if (cart.length === 0 || checkoutBtn.disabled) return;
 
-    // Backend ulangan: buyurtma serverga yuboriladi (narxni server o'zi hisoblaydi)
+    // Backend ulangan: buyurtma serverga yuboriladi (narxni, telefon va manzilni server o'zi profildan oladi)
     if (API_URL) {
-        if (userPhone.replace(/\D/g, "").length < 9) {
-            locationModal.classList.add("open");
-            notify("Iltimos, telefon raqamingizni kiriting");
+        if (!profile || !profile.phone) {
+            startOnboarding("full");
+            return;
+        }
+        if (orderType === "delivery" && !profile.address) {
+            notify("Yetkazib berish uchun manzilni tasdiqlang");
+            startOnboarding("address");
             return;
         }
 
@@ -407,8 +449,6 @@ checkoutBtn.addEventListener("click", async () => {
                 body: JSON.stringify({
                     items: cart.map(i => ({ id: i.id, qty: i.qty })),
                     type: orderType,
-                    address: userAddress,
-                    phone: userPhone,
                     comment: document.getElementById("commentInput").value.trim()
                 })
             });
@@ -464,7 +504,12 @@ function switchTab(tabName) {
     profileBtn.classList.toggle("active", tabName === "profile");
 
     if (tabName === "orders") renderOrders();
-    window.scrollTo(0, 0);
+    scrollToTop();
+
+    // Sekin animatsiya: menyu sahifalarida kartochkalar birin-ketin, qolganlarida sahifa o'zi
+    if (tabName === "home") animateGrid("homeProductsGrid");
+    else if (tabName === "menu") animateGrid("menuProductsGrid");
+    else motion.fadeIn(document.querySelector(`#tab-${tabName} .page-container`), 0.8, 10);
 }
 
 // KUNDUZ VA TUN REJIMI
@@ -535,7 +580,19 @@ document.querySelectorAll(".toggle-btn").forEach(btn => {
 
 // Manzil modali
 const locationModal = document.getElementById("locationModal");
-document.getElementById("locationBtn").addEventListener("click", () => locationModal.classList.add("open"));
+
+// Backend ulangan bo'lsa manzil onboarding oynasida (joylashuv orqali) o'zgaradi, aks holda eski oyna ochiladi
+function openAddressEditor() {
+    if (API_URL && tg && tg.initData && profile) startOnboarding("address");
+    else locationModal.classList.add("open");
+}
+
+function openPhoneEditor() {
+    if (API_URL && tg && tg.initData && profile) startOnboarding("phone");
+    else locationModal.classList.add("open");
+}
+
+document.getElementById("locationBtn").addEventListener("click", openAddressEditor);
 document.getElementById("closeModalBtn").addEventListener("click", () => locationModal.classList.remove("open"));
 
 document.getElementById("saveAddressBtn").addEventListener("click", () => {
@@ -549,10 +606,345 @@ document.getElementById("saveAddressBtn").addEventListener("click", () => {
     updateCartPage();
 });
 
+// ================= BIRINCHI KIRISH: telefon → tasdiq → joylashuv → manzil =================
+// Faqat backend ulangan va Telegram ichida ochilganda ishlaydi.
+let profile = null;
+const obRoot = document.getElementById("onboarding");
+const obEl = (id) => document.getElementById(id);
+const ob = { flow: "full", candidate: "", geo: null, poll: null, pollUntil: 0 };
+
+function fmtPhone(p) {
+    const m = /^\+998(\d{2})(\d{3})(\d{2})(\d{2})$/.exec(p || "");
+    return m ? `+998 ${m[1]} ${m[2]} ${m[3]} ${m[4]}` : (p || "");
+}
+
+// Serverdagi normalizePhone bilan bir xil qoida: 9 xonali raqamga 998 qo'shiladi, 11-15 raqam bo'lishi kerak
+function normalizePhoneClient(value) {
+    let d = String(value || "").replace(/\D/g, "");
+    if (d.length === 9) d = "998" + d;
+    return d.length >= 11 && d.length <= 15 ? "+" + d : null;
+}
+
+function obShow(step) {
+    obRoot.hidden = false;
+    document.body.classList.add("ob-open");
+    if (lenis) lenis.stop();
+
+    obRoot.querySelectorAll(".ob-step").forEach(s => s.classList.toggle("active", s.dataset.step === step));
+    const filled = { phone: 1, confirm: 2, other: 2, location: 3, address: 3 }[step] || 1;
+    obRoot.querySelectorAll(".ob-progress span").forEach((dot, i) => dot.classList.toggle("on", i < filled));
+
+    // Telefon birinchi marta majburiy; keyinroq profildan ochilganda yopish mumkin
+    obEl("obClose").hidden = ob.flow === "full";
+    motion.fadeIn(obRoot.querySelector(".ob-step.active"), 0.9, 14);
+}
+
+function obClose() {
+    obStopPolling();
+    obRoot.hidden = true;
+    document.body.classList.remove("ob-open");
+    if (lenis) lenis.start();
+}
+
+function applyProfile() {
+    if (!profile) return;
+    userPhone = profile.phone || "";
+    userAddress = profile.address || "Manzil kiritilmagan";
+    const short = profile.address
+        ? (profile.address.length > 22 ? profile.address.slice(0, 22) + "…" : profile.address)
+        : "Manzil";
+    obEl("selectedRegion").textContent = short;
+    obEl("profileAddressPreview").textContent = `${profile.address ? short : "Kiritilmagan"} ›`;
+    obEl("profilePhonePreview").textContent = `${profile.phone ? fmtPhone(profile.phone) : "Kiritilmagan"} ›`;
+    updateCartPage();
+}
+
+function obShowConfirm() {
+    obEl("obNumber").textContent = fmtPhone(ob.candidate);
+    obEl("obConfirmTitle").textContent = profile && ob.candidate === profile.tgPhone
+        ? "Bu sizning raqamingizmi?"
+        : "Bu raqam to'g'rimi?";
+    obShow("confirm");
+}
+
+function obShowLocation() {
+    obEl("obLocationNote").textContent = profile && profile.address ? `Hozirgi manzil: ${profile.address}` : "";
+    obEl("obShareLocation").disabled = false;
+    obShow("location");
+}
+
+function startOnboarding(flow = "full") {
+    if (!profile) return;
+    ob.flow = flow;
+
+    if (flow === "address") return obShowLocation();
+
+    if (flow === "phone") {
+        if (!profile.tgPhone) return obShow("phone");
+        ob.candidate = profile.phone || profile.tgPhone;
+        return obShowConfirm();
+    }
+
+    // flow === "full": nima yetishmasa, shundan boshlanadi
+    if (!profile.tgPhone) return obShow("phone");
+    if (!profile.phone) {
+        ob.candidate = profile.tgPhone;
+        return obShowConfirm();
+    }
+    if (!profile.address) return obShowLocation();
+}
+
+// ---- 1. Telefonni Telegram orqali ulashish
+function obStartPolling() {
+    obStopPolling();
+    ob.pollUntil = Date.now() + 90000;
+    ob.poll = setInterval(obCheckContact, 1500);
+}
+
+function obStopPolling() {
+    if (ob.poll) clearInterval(ob.poll);
+    ob.poll = null;
+}
+
+function obContactTimedOut(message) {
+    obStopPolling();
+    obEl("obShareContact").disabled = false;
+    obEl("obPhoneNote").textContent = message;
+    obEl("obOpenBot").hidden = false;
+}
+
+async function obCheckContact() {
+    if (obRoot.hidden || !obRoot.querySelector('.ob-step.active[data-step="phone"]')) return obStopPolling();
+    if (Date.now() > ob.pollUntil) {
+        return obContactTimedOut("Raqam hali kelmadi. Qayta urinib ko'ring yoki botga o'tib /start bosing.");
+    }
+    try {
+        const me = await apiFetch("/api/me");
+        if (me.tgPhone) {
+            obStopPolling();
+            profile = me;
+            ob.candidate = me.tgPhone;
+            obShowConfirm();
+        }
+    } catch (err) {
+        // keyingi urinishda qayta tekshiriladi
+    }
+}
+
+obEl("obShareContact").addEventListener("click", () => {
+    const note = obEl("obPhoneNote");
+    const supported = tg && typeof tg.requestContact === "function" &&
+        (typeof tg.isVersionAtLeast !== "function" || tg.isVersionAtLeast("6.9"));
+
+    if (!supported) {
+        // Eski Telegram: botning o'zida "Raqamni ulashish" tugmasi bor
+        note.textContent = "Telegram versiyangiz eski. Botga o'ting va «📱 Raqamni ulashish» tugmasini bosing, so'ng ilovaga qayting.";
+        obEl("obOpenBot").hidden = false;
+        obStartPolling();
+        return;
+    }
+
+    obEl("obShareContact").disabled = true;
+    note.textContent = "Telegram so'rovida «Ulashish» tugmasini bosing…";
+    try {
+        tg.requestContact(() => {});
+    } catch (err) {
+        console.warn("requestContact", err);
+    }
+    obStartPolling();
+});
+
+obEl("obOpenBot").addEventListener("click", () => { if (tg) tg.close(); });
+
+if (tg && typeof tg.onEvent === "function") {
+    tg.onEvent("contactRequested", (e) => {
+        if (e && e.status === "cancelled") {
+            obContactTimedOut("Raqam ulashilmadi. Davom etish uchun raqamingizni ulashing.");
+            obEl("obOpenBot").hidden = true;
+        }
+    });
+}
+
+// Botdan qaytganda raqam allaqachon kelgan bo'lishi mumkin
+document.addEventListener("visibilitychange", () => {
+    if (!document.hidden && ob.poll) obCheckContact();
+});
+
+// ---- 2. Raqamni tasdiqlash yoki boshqasini kiritish
+obEl("obConfirmYes").addEventListener("click", async (e) => {
+    const btn = e.currentTarget;
+    btn.disabled = true;
+    try {
+        profile = await apiFetch("/api/me/phone", { method: "POST", body: JSON.stringify({ phone: ob.candidate }) });
+        applyProfile();
+        if (ob.flow === "phone" || profile.address) obClose();
+        else obShowLocation();
+    } catch (err) {
+        notify(err.message);
+    } finally {
+        btn.disabled = false;
+    }
+});
+
+obEl("obConfirmNo").addEventListener("click", () => {
+    obEl("obOtherInput").value = "";
+    obEl("obOtherError").textContent = "";
+    obShow("other");
+});
+
+obEl("obOtherNext").addEventListener("click", () => {
+    const phone = normalizePhoneClient(obEl("obOtherInput").value);
+    if (!phone) {
+        obEl("obOtherError").textContent = "Raqam noto'g'ri. Masalan: +998 90 123 45 67";
+        return;
+    }
+    obEl("obOtherError").textContent = "";
+    ob.candidate = phone;
+    obShowConfirm();
+});
+
+obEl("obOtherBack").addEventListener("click", () => {
+    ob.candidate = (profile && (profile.phone || profile.tgPhone)) || "";
+    if (ob.candidate) obShowConfirm();
+    else obShow("phone");
+});
+
+// ---- 3. Joylashuvni olish (Telegram LocationManager, bo'lmasa brauzer geolokatsiyasi)
+function locationViaTelegram() {
+    return new Promise((resolve, reject) => {
+        const lm = tg.LocationManager;
+        lm.init(() => {
+            if (!lm.isLocationAvailable) return reject(new Error("unavailable"));
+            lm.getLocation((data) => {
+                if (data) resolve({ lat: data.latitude, lon: data.longitude });
+                else reject(new Error("denied"));
+            });
+        });
+    });
+}
+
+function locationViaBrowser() {
+    return new Promise((resolve, reject) => {
+        if (!navigator.geolocation) return reject(new Error("unavailable"));
+        navigator.geolocation.getCurrentPosition(
+            (p) => resolve({ lat: p.coords.latitude, lon: p.coords.longitude }),
+            (err) => reject(new Error(err.code === 1 ? "denied" : "unavailable")),
+            { enableHighAccuracy: true, timeout: 20000, maximumAge: 30000 }
+        );
+    });
+}
+
+async function getLocation() {
+    let timer;
+    const timeout = new Promise((_, reject) => { timer = setTimeout(() => reject(new Error("timeout")), 30000); });
+    const attempt = (async () => {
+        if (tg && tg.LocationManager && typeof tg.LocationManager.init === "function") {
+            try {
+                return await locationViaTelegram();
+            } catch (err) {
+                if (err.message === "denied") throw err;
+            }
+        }
+        return locationViaBrowser();
+    })();
+    try {
+        return await Promise.race([attempt, timeout]);
+    } finally {
+        clearTimeout(timer);
+    }
+}
+
+const LOCATION_ERRORS = {
+    denied: "Joylashuvga ruxsat berilmadi. Telefon sozlamalarida ruxsat bering yoki manzilni qo'lda yozing.",
+    unavailable: "Joylashuvni aniqlab bo'lmadi. Manzilni qo'lda yozishingiz mumkin.",
+    timeout: "Joylashuv juda uzoq aniqlandi. Qayta urinib ko'ring yoki manzilni qo'lda yozing."
+};
+
+function obOpenAddress(text, detected) {
+    obEl("obAddressInput").value = text || "";
+    obEl("obAddressError").textContent = "";
+    obEl("obAddressTitle").textContent = detected ? "Manzilingiz to'g'rimi?" : "Manzilingizni yozing";
+    obEl("obAddressHint").textContent = detected
+        ? "Joylashuvingiz bo'yicha aniqlandi. Kerak bo'lsa tahrirlang va uy, kvartira yoki mo'ljalni qo'shing."
+        : "Ko'cha, uy raqami va mo'ljalni yozing.";
+    obShow("address");
+}
+
+obEl("obShareLocation").addEventListener("click", async (e) => {
+    const btn = e.currentTarget;
+    const note = obEl("obLocationNote");
+    btn.disabled = true;
+    note.textContent = "Joylashuv aniqlanmoqda…";
+    try {
+        const pos = await getLocation();
+        note.textContent = "Manzil aniqlanmoqda…";
+        const res = await apiFetch("/api/me/location", { method: "POST", body: JSON.stringify(pos) });
+        ob.geo = { lat: res.lat, lon: res.lon };
+        obOpenAddress(res.address, !!res.address);
+        note.textContent = "";
+    } catch (err) {
+        note.textContent = LOCATION_ERRORS[err.message] || err.message;
+    } finally {
+        btn.disabled = false;
+    }
+});
+
+obEl("obManualAddress").addEventListener("click", () => {
+    ob.geo = null;
+    obOpenAddress(profile && profile.address ? profile.address : "", false);
+});
+
+obEl("obSkipLocation").addEventListener("click", obClose);
+
+// ---- 4. Manzilni tasdiqlash
+obEl("obAddressYes").addEventListener("click", async (e) => {
+    const btn = e.currentTarget;
+    const text = obEl("obAddressInput").value.trim();
+    if (text.length < 5) {
+        obEl("obAddressError").textContent = "Manzilni to'liq yozing";
+        return;
+    }
+    btn.disabled = true;
+    try {
+        profile = await apiFetch("/api/me/address", {
+            method: "PUT",
+            body: JSON.stringify({ address: text, lat: ob.geo ? ob.geo.lat : null, lon: ob.geo ? ob.geo.lon : null })
+        });
+        if (tg && tg.HapticFeedback) tg.HapticFeedback.notificationOccurred("success");
+        applyProfile();
+        obClose();
+    } catch (err) {
+        obEl("obAddressError").textContent = err.message;
+    } finally {
+        btn.disabled = false;
+    }
+});
+
+obEl("obAddressRetry").addEventListener("click", obShowLocation);
+obEl("obClose").addEventListener("click", obClose);
+
+async function bootProfile() {
+    if (!API_URL || !tg || !tg.initData) return;
+    try {
+        profile = await apiFetch("/api/me");
+    } catch (err) {
+        console.warn("Profilni yuklab bo'lmadi", err);
+        return;
+    }
+    applyProfile();
+    startOnboarding("full");
+}
+
+function introAnimation() {
+    motion.fadeIn(document.querySelector(".tg-promo"), 1.2, 16);
+    animateGrid("homeProductsGrid");
+}
+
 // Dastlabki ishga tushirish
 refreshUI();
 renderOrders();
-loadMenu();
+bootProfile();
+loadMenu().then(introAnimation);
 
 // Buyurtmalar sahifasi ochiq bo'lsa, holatlar vaqti-vaqti bilan yangilanib turadi
 setInterval(() => {
