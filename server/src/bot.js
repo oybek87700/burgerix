@@ -2,6 +2,7 @@ import { Bot, InlineKeyboard } from 'grammy';
 import { config } from './config.js';
 import { db } from './db.js';
 import { events, changeStatus, getOrder, lastEvent, STATUS_LABELS } from './orders.js';
+import { getUser, normalizePhone, saveTelegramPhone } from './profile.js';
 
 const esc = (s) =>
   String(s ?? '')
@@ -41,12 +42,17 @@ function kitchenText(o) {
 /** Kuryerlar uchun matn: manzil va telefon bilan. */
 function courierText(o) {
   const addr = o.type === 'delivery' ? `\n📍 ${esc(o.address)}` : '';
+  // Mijoz joylashuv yuborgan bo'lsa, kuryer xaritada bir bosishda ocha oladi
+  const hasPin = o.type === 'delivery' && Number.isFinite(o.lat) && Number.isFinite(o.lon);
+  const map = hasPin
+    ? `\n🗺 <a href="https://www.google.com/maps?q=${o.lat},${o.lon}">Google</a> • <a href="https://yandex.com/maps/?pt=${o.lon},${o.lat}&amp;z=17&amp;l=map">Yandex</a>`
+    : '';
   const user = o.username ? ` (@${esc(o.username)})` : '';
   return (
     `<b>Buyurtma #${o.id}</b> • ${timeOf(o.created_at)}\n` +
     `${typeLabel(o)}\n\n` +
     `${itemLines(o)}\n\n` +
-    `👤 ${esc(o.user_name)}${user}\n📞 ${esc(o.phone)}${addr}\n` +
+    `👤 ${esc(o.user_name)}${user}\n📞 ${esc(o.phone)}${addr}${map}\n` +
     `💰 <b>${money(o.total)}</b>${o.comment ? `\n💬 <i>${esc(o.comment)}</i>` : ''}\n\n` +
     `Holat: <b>${STATUS_LABELS[o.status]}</b>${actorLine(o)}`
   );
@@ -133,23 +139,98 @@ export function startBot() {
     }
   };
 
-  // ---- Buyruqlar
-  bot.command('start', (ctx) => {
-    if (ctx.chat.type !== 'private') return;
+  // ---- Bosh oyna: admin (direktor) uchun boshqaruv paneli, mijoz uchun telefon so'rash yoki ilova
+
+  const displayName = (from) => [from.first_name, from.last_name].filter(Boolean).join(' ') || 'do\'st';
+
+  /** Bugungi qisqa hisobot (Toshkent vaqti bilan) */
+  function todaySummary() {
+    const d = new Date(Date.now() + 5 * 3600 * 1000);
+    d.setUTCHours(0, 0, 0, 0);
+    const since = new Date(d.getTime() - 5 * 3600 * 1000).toISOString();
+    const t = db
+      .prepare(
+        "SELECT COUNT(*) AS orders, COALESCE(SUM(total), 0) AS revenue FROM orders WHERE created_at >= ? AND status != 'cancelled'"
+      )
+      .get(since);
+    const active = db.prepare("SELECT COUNT(*) AS c FROM orders WHERE status NOT IN ('done', 'cancelled')").get().c;
+    return { ...t, active };
+  }
+
+  function adminHome(ctx) {
+    const s = todaySummary();
+    const kb = new InlineKeyboard();
+    if (config.adminUrl.startsWith('https://')) kb.webApp('🛠 Boshqaruv paneli', config.adminUrl).row();
+    if (config.webAppUrl.startsWith('https://')) kb.webApp('🍔 Mijoz ilovasi', config.webAppUrl);
+    const text =
+      `👑 <b>Assalomu alaykum, ${esc(displayName(ctx.from))}!</b>\n` +
+      `BurgeriX boshqaruv paneliga xush kelibsiz.\n\n` +
+      `📊 <b>Bugun</b>\n` +
+      `• Buyurtmalar: <b>${s.orders}</b>\n` +
+      `• Tushum: <b>${money(s.revenue)}</b>\n` +
+      `• Jarayondagi buyurtmalar: <b>${s.active}</b>` +
+      (config.adminUrl.startsWith('https://') ? '' : "\n\n⚠️ Panel tugmasi uchun PUBLIC_URL (https) sozlanmagan.");
+    return ctx.reply(text, { parse_mode: 'HTML', reply_markup: kb });
+  }
+
+  function askContact(ctx) {
+    return ctx.reply(
+      `Salom, ${displayName(ctx.from)}! BurgeriX ga xush kelibsiz 🍔\n\n` +
+        "Buyurtma berish uchun avval telefon raqamingizni ulashing. Pastdagi tugmani bosing 👇",
+      {
+        reply_markup: {
+          keyboard: [[{ text: '📱 Raqamni ulashish', request_contact: true }]],
+          resize_keyboard: true,
+          one_time_keyboard: true,
+        },
+      }
+    );
+  }
+
+  function customerHome(ctx) {
+    const user = getUser(ctx.from.id);
+    if (!user?.tg_phone) return askContact(ctx);
     const kb = config.webAppUrl ? new InlineKeyboard().webApp('🍔 Buyurtma berish', config.webAppUrl) : undefined;
     return ctx.reply('Salom! BurgeriX ga xush kelibsiz 🍔\nBuyurtma berish uchun quyidagi tugmani bosing.', {
       reply_markup: kb,
     });
+  }
+
+  const home = (ctx) => (isAdmin(ctx.from.id) ? adminHome(ctx) : customerHome(ctx));
+
+  bot.command('start', (ctx) => {
+    if (ctx.chat.type !== 'private') return;
+    return home(ctx);
   });
 
   bot.command('chatid', (ctx) => ctx.reply(`Chat ID: <code>${ctx.chat.id}</code>`, { parse_mode: 'HTML' }));
 
   bot.command('admin', (ctx) => {
     if (ctx.chat.type !== 'private' || !isAdmin(ctx.from.id)) return;
-    if (!config.adminUrl.startsWith('https://')) {
-      return ctx.reply("Admin panel uchun PUBLIC_URL (https) sozlanmagan.");
+    return adminHome(ctx);
+  });
+
+  // Mijoz "Raqamni ulashish" tugmasini bosganda (yoki Mini App ichidan so'raganda) kontakt shu yerga keladi
+  bot.on('message:contact', async (ctx) => {
+    if (ctx.chat.type !== 'private') return;
+    const contact = ctx.message.contact;
+
+    // Boshqa odamning kontaktini yuborib, uning raqamini "o'zinikidek" ko'rsatib bo'lmaydi
+    if (contact.user_id !== ctx.from.id) {
+      return ctx.reply("Iltimos, faqat o'zingizning raqamingizni ulashing: pastdagi «📱 Raqamni ulashish» tugmasini bosing.");
     }
-    return ctx.reply('Admin panel:', { reply_markup: new InlineKeyboard().webApp('🛠 Admin panel', config.adminUrl) });
+    const phone = normalizePhone(contact.phone_number);
+    if (!phone) return ctx.reply("Raqamni o'qib bo'lmadi. Iltimos, qayta urinib ko'ring.");
+
+    saveTelegramPhone(ctx.from, phone);
+    const kb = config.webAppUrl ? new InlineKeyboard().webApp('🍔 Ilovaga qaytish', config.webAppUrl) : undefined;
+    return ctx.reply(`✅ Raqamingiz qabul qilindi: ${phone}\nEndi ilovaga qaytib, davom eting.`, { reply_markup: kb });
+  });
+
+  // Admin botga istalgan matn yozsa ham boshqaruv oynasi ochiladi; mijozga esa ilova/telefon so'raladi
+  bot.on('message:text', (ctx) => {
+    if (ctx.chat.type !== 'private') return;
+    return home(ctx);
   });
 
   // ---- Inline tugmalar (oshpazlar / kuryerlar guruhi)
@@ -235,6 +316,18 @@ export function startBot() {
   });
 
   bot.catch((err) => console.error('[bot] xato:', err.error?.description || err.message));
+
+  // Adminlar uchun menyu tugmasi boshqaruv panelini ochadi (ular botni kamida bir marta ochgan bo'lishi kerak)
+  if (config.adminUrl.startsWith('https://')) {
+    for (const adminId of config.adminIds) {
+      bot.api
+        .setChatMenuButton({
+          chat_id: adminId,
+          menu_button: { type: 'web_app', text: 'Boshqaruv', web_app: { url: config.adminUrl } },
+        })
+        .catch(() => {});
+    }
+  }
 
   if (config.webAppUrl.startsWith('https://')) {
     safe('menu button', () =>

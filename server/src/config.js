@@ -24,6 +24,8 @@ export const config = {
   publicUrl,
   adminUrl: process.env.ADMIN_URL || (publicUrl ? `${publicUrl}/admin/` : ''),
   corsOrigin: process.env.CORS_ORIGIN || '*',
+  // Manzilni koordinatadan topish xizmati (standart: OpenStreetMap Nominatim)
+  geocoderUrl: (process.env.GEOCODER_URL || 'https://nominatim.openstreetmap.org').replace(/\/$/, ''),
   kitchenChatId: chatId(process.env.KITCHEN_CHAT_ID),
   courierChatId: chatId(process.env.COURIER_CHAT_ID),
   adminIds: ids(process.env.ADMIN_IDS),

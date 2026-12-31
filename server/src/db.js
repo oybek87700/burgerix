@@ -65,7 +65,31 @@ CREATE TABLE IF NOT EXISTS settings (
   key   TEXT PRIMARY KEY,
   value TEXT NOT NULL
 );
+
+-- Mijoz profili: tg_phone botga Telegram kontakti orqali kelgan raqam,
+-- phone mijoz tasdiqlagan (yoki o'zi kiritgan) buyurtma raqami.
+CREATE TABLE IF NOT EXISTS users (
+  id         INTEGER PRIMARY KEY,
+  first_name TEXT NOT NULL DEFAULT '',
+  last_name  TEXT NOT NULL DEFAULT '',
+  username   TEXT NOT NULL DEFAULT '',
+  tg_phone   TEXT NOT NULL DEFAULT '',
+  phone      TEXT NOT NULL DEFAULT '',
+  address    TEXT NOT NULL DEFAULT '',
+  lat        REAL,
+  lon        REAL,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
 `);
+
+// Eski bazalar uchun: yetishmayotgan ustunlarni qo'shadi
+function ensureColumn(table, column, definition) {
+  const has = db.prepare(`PRAGMA table_info(${table})`).all().some((c) => c.name === column);
+  if (!has) db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`);
+}
+ensureColumn('orders', 'lat', 'REAL');
+ensureColumn('orders', 'lon', 'REAL');
 
 // Boshlang'ich ma'lumotlar (faqat baza bo'sh bo'lsa)
 const SEED = [

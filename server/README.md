@@ -39,6 +39,29 @@ Eslatma: bepul tunnel manzili har yoqilganda o'zgaradi. O'zgarsa, `.env` dagi `P
 6. **Mini App:** `WEBAPP_URL` ga frontend manzilini yozing. Bot menyu tugmasi va `/start` shu manzilni ochadi.
 7. **Admin panel:** botga `/admin` yozing (faqat `ADMIN_IDS` dagilarga ishlaydi) yoki brauzerda `PUBLIC_URL/admin/` ni oching (`ADMIN_TOKEN` kerak).
 
+## Mijoz birinchi marta kirganda (onboarding)
+
+Mini App ochilganda mijoz 4 qadamdan o'tadi (bir marta; keyin profil sahifasidan o'zgartirish mumkin):
+
+1. **Telefonni ulashish:** «📱 Raqamni ulashish» tugmasi Telegram'ning o'z so'rovini ochadi, raqam botga kontakt sifatida keladi.
+   Telegram eski bo'lsa, botga o'tib `/start` bosiladi va bot «Raqamni ulashish» tugmasini beradi.
+   Faqat o'zining kontakti qabul qilinadi (boshqa odamniki rad etiladi).
+2. **Tasdiqlash:** raqam ekranda ko'rsatiladi, «Bu sizning raqamingizmi?». «Yo'q» bo'lsa, boshqa raqam kiritiladi va yana tasdiqlanadi.
+3. **Joylashuv:** «📍 Joylashuvni ulashish» (Telegram LocationManager, bo'lmasa brauzer geolokatsiyasi). Ruxsat berilmasa, manzilni qo'lda yozish mumkin.
+4. **Manzil:** koordinatadan matnli manzil topiladi (OpenStreetMap Nominatim), mijoz uni tahrirlab tasdiqlaydi.
+
+Buyurtmada telefon va manzil har doim shu tasdiqlangan profildan olinadi (so'rov ichidagi qiymatlarga ishonilmaydi).
+Kuryerlar xabarida manzil bilan birga Google/Yandex xarita havolasi chiqadi.
+
+> Joylashuv xizmatini almashtirish kerak bo'lsa, `.env` ga `GEOCODER_URL` yozing (standart: `https://nominatim.openstreetmap.org`).
+> Nominatim bepul, lekin soniyasiga 1 so'rov chegarasi bor; katta oqim uchun o'z xizmatingizni ulang.
+
+## Admin (direktor) oynasi
+
+`ADMIN_IDS` dagi foydalanuvchi botga `/start` yoki istalgan xabar yozsa, bugungi qisqa hisobot va **«🛠 Boshqaruv paneli»** tugmasi chiqadi.
+Bu foydalanuvchilar uchun bot menyu tugmasi ham to'g'ridan-to'g'ri panelni ochadi (ular botni kamida bir marta ochgan bo'lishi kerak).
+Panel bo'limlari: Boshqaruv (tushum, 7 kunlik grafik, eng ko'p sotilganlar), Buyurtmalar, Menyu, Mijozlar, Sozlamalar.
+
 ## Buyurtma oqimi
 
 ```
@@ -66,18 +89,25 @@ Mijoz (Mini App) → POST /api/orders → bazaga yoziladi → oshpazlar guruhiga
 | Yo'l | Kim | Tavsif |
 |------|-----|--------|
 | `GET /api/menu` | hamma | Faol mahsulotlar va yetkazish narxi |
-| `POST /api/orders` | mijoz | `{items:[{id,qty}], type, address, phone, comment}` |
+| `GET /api/me` | mijoz | Profil: `tgPhone`, `phone`, `address` |
+| `POST /api/me/phone` | mijoz | `{phone}`: raqamni tasdiqlash (avval botga kontakt kelgan bo'lishi shart) |
+| `POST /api/me/location` | mijoz | `{lat, lon}`: koordinatadan manzil matni (saqlamaydi) |
+| `PUT /api/me/address` | mijoz | `{address, lat, lon}`: manzilni tasdiqlab saqlash |
+| `POST /api/orders` | mijoz | `{items:[{id,qty}], type, comment}`: telefon va manzil profildan olinadi |
 | `GET /api/my-orders` | mijoz | Oxirgi 20 buyurtma va holatlari |
 | `GET /api/admin/orders?status=active\|all\|<holat>` | admin | Buyurtmalar |
 | `POST /api/admin/orders/:id/status` | admin | `{status}` |
 | `GET/POST/PUT/DELETE /api/admin/products` | admin | Menyu boshqaruvi |
 | `PUT /api/admin/settings` | admin | `{deliveryFee}` |
-| `GET /api/admin/stats` | admin | Bugungi buyurtma va tushum |
+| `GET /api/admin/stats` | admin | Bugungi tushum, 7 kunlik qator, eng ko'p sotilganlar |
+| `GET /api/admin/customers` | admin | Mijozlar, buyurtma soni va jami summa |
+| `GET /api/admin/info` | admin | Bot va guruhlar ulanganmi |
 
 ## Keyingi qadamlar (hozircha yo'q)
 
 - Click/Payme orqali to'lov
 - Promokodlar (frontendda `BURGERIX` ko'rsatilgan, lekin hali hisoblanmaydi)
 - Rasm yuklash (hozir rasm URL orqali beriladi)
+- Onboarding matnlari hozircha faqat o'zbekcha
 - Webhook rejimi (hozir long polling)
 - Buyurtma 3 daqiqa qabul qilinmasa, guruhga eslatma

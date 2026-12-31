@@ -1,6 +1,7 @@
 import { EventEmitter } from 'node:events';
 import { db, getSetting } from './db.js';
 import { HttpError } from './auth.js';
+import { getUser } from './profile.js';
 
 /** 'created' va 'changed' hodisalari: bot shularga obuna bo'lib guruhga xabar yuboradi. */
 export const events = new EventEmitter();
@@ -51,8 +52,11 @@ export function lastEvent(orderId) {
  * Yangi buyurtma yaratadi. Narxlar HAR DOIM serverdagi bazadan olinadi,
  * mijoz yuborgan narxlarga ishonilmaydi.
  */
-export function createOrder({ user, items, type, address, phone, comment }) {
+export function createOrder({ user, items, type, comment }) {
   if (!Array.isArray(items)) throw new HttpError(400, "Savat bo'sh");
+
+  // Telefon va manzil har doim tasdiqlangan mijoz profilidan olinadi
+  const profile = getUser(user.id);
 
   const qtyById = new Map();
   for (const it of items) {
@@ -65,12 +69,12 @@ export function createOrder({ user, items, type, address, phone, comment }) {
   if (qtyById.size > 30) throw new HttpError(400, "Juda ko'p turdagi mahsulot");
 
   const orderType = type === 'takeaway' ? 'takeaway' : 'delivery';
-  const cleanPhone = String(phone || '').trim().slice(0, 32);
-  const cleanAddress = String(address || '').trim().slice(0, 300);
+  const cleanPhone = profile?.phone || '';
+  const cleanAddress = profile?.address || '';
   const cleanComment = String(comment || '').trim().slice(0, 300);
 
-  if (cleanPhone.replace(/\D/g, '').length < 9) throw new HttpError(400, 'Telefon raqamini kiriting');
-  if (orderType === 'delivery' && !cleanAddress) throw new HttpError(400, 'Manzilni kiriting');
+  if (!cleanPhone) throw new HttpError(400, 'Avval telefon raqamingizni tasdiqlang');
+  if (orderType === 'delivery' && !cleanAddress) throw new HttpError(400, 'Avval yetkazish manzilini tasdiqlang');
 
   const ids = [...qtyById.keys()];
   const rows = db
@@ -88,8 +92,8 @@ export function createOrder({ user, items, type, address, phone, comment }) {
   const orderId = db.transaction(() => {
     const r = db
       .prepare(
-        `INSERT INTO orders (user_id, user_name, username, phone, type, address, comment, delivery_fee, total, status, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'new', ?, ?)`
+        `INSERT INTO orders (user_id, user_name, username, phone, type, address, lat, lon, comment, delivery_fee, total, status, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'new', ?, ?)`
       )
       .run(
         user.id,
@@ -98,6 +102,8 @@ export function createOrder({ user, items, type, address, phone, comment }) {
         cleanPhone,
         orderType,
         orderType === 'delivery' ? cleanAddress : '',
+        orderType === 'delivery' ? profile.lat ?? null : null,
+        orderType === 'delivery' ? profile.lon ?? null : null,
         cleanComment,
         deliveryFee,
         subtotal + deliveryFee,

@@ -629,3 +629,124 @@ body {
     margin-bottom: 12px;
     font-size: 13px;
 }
+
+/* ============ SILLIQ SKROLL (Lenis) ============ */
+html.lenis, html.lenis body { height: auto; }
+.lenis.lenis-smooth { scroll-behavior: auto !important; }
+.lenis.lenis-smooth [data-lenis-prevent] { overscroll-behavior: contain; }
+.lenis.lenis-stopped { overflow: hidden; }
+body.ob-open { overflow: hidden; }
+
+/* ============ BIRINCHI KIRISH (onboarding) ============ */
+.onboarding {
+    position: fixed;
+    inset: 0;
+    z-index: 300;
+    background: var(--bg-color);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px 16px;
+    overflow-y: auto;
+}
+.onboarding[hidden] { display: none; }
+
+.ob-card {
+    position: relative;
+    width: 100%;
+    max-width: 420px;
+    background: var(--card-bg);
+    border: 1px solid var(--border);
+    border-radius: 26px;
+    padding: 26px 22px 24px;
+    box-shadow: var(--shadow);
+}
+
+.ob-close {
+    position: absolute;
+    top: 14px;
+    right: 14px;
+    width: 32px;
+    height: 32px;
+    border: none;
+    border-radius: 50%;
+    background: var(--bg-color);
+    color: var(--hint-color);
+    cursor: pointer;
+}
+.ob-close[hidden] { display: none; }
+
+.ob-progress { display: flex; gap: 6px; margin-bottom: 22px; padding-right: 40px; }
+.ob-progress span {
+    height: 4px;
+    flex: 1;
+    max-width: 44px;
+    border-radius: 4px;
+    background: var(--border);
+    transition: background-color 0.8s ease;
+}
+.ob-progress span.on { background: var(--primary); }
+
+.ob-step { display: none; }
+.ob-step.active { display: block; }
+
+.ob-icon {
+    width: 56px;
+    height: 56px;
+    border-radius: 18px;
+    background: var(--primary-soft);
+    color: var(--primary);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 22px;
+    margin-bottom: 16px;
+}
+
+.ob-step h2 { font-size: 21px; font-weight: 800; margin-bottom: 8px; }
+.ob-text { font-size: 14px; line-height: 1.5; color: var(--hint-color); margin-bottom: 18px; }
+
+.ob-number {
+    font-size: 27px;
+    font-weight: 800;
+    letter-spacing: 0.5px;
+    margin: 10px 0 22px;
+    padding: 16px;
+    text-align: center;
+    border-radius: 16px;
+    background: var(--bg-color);
+    border: 1px dashed var(--border);
+}
+
+.ob-step .btn-primary,
+.ob-step .btn-ghost { margin-top: 10px; padding: 14px; font-size: 15px; }
+.ob-step .btn-primary:disabled { opacity: 0.55; cursor: default; }
+.ob-step .btn-primary[hidden], .ob-step .btn-ghost[hidden] { display: none; }
+
+.btn-ghost {
+    background: transparent;
+    color: var(--text-color);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.ob-link {
+    display: block;
+    width: 100%;
+    margin-top: 14px;
+    background: none;
+    border: none;
+    color: var(--hint-color);
+    font-size: 13px;
+    text-decoration: underline;
+    cursor: pointer;
+}
+
+.ob-note { margin-top: 12px; font-size: 12.5px; line-height: 1.5; color: var(--hint-color); }
+.ob-note:empty, .ob-error:empty { display: none; }
+.ob-error { margin: -4px 0 8px; font-size: 12.5px; color: #DC2626; }
+
+.ob-step .modal-input { font-size: 16px; margin-bottom: 8px; }
+.ob-step textarea.modal-input { resize: none; min-height: 88px; line-height: 1.45; }

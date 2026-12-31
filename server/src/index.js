@@ -6,6 +6,8 @@ import { config } from './config.js';
 import { db, CATEGORIES, TAGS, getSetting, setSetting, serializeProduct } from './db.js';
 import { HttpError, requireUser, requireAdmin } from './auth.js';
 import { createOrder, changeStatus, getOrder, nextStatuses, STATUS_LABELS } from './orders.js';
+import { normalizePhone, upsertUser, savePhone, saveAddress, publicProfile } from './profile.js';
+import { reverseGeocode } from './geocode.js';
 import { startBot } from './bot.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -55,11 +57,64 @@ app.post(
     if (recentOrders(req.tgUser.id).length >= 5) {
       throw new HttpError(429, "Juda ko'p buyurtma. Birozdan keyin urinib ko'ring.");
     }
-    const order = createOrder({ user: req.tgUser, ...req.body });
+    // Faqat kerakli maydonlar olinadi: so'rov ichidagi "user" haqiqiy foydalanuvchini almashtira olmaydi
+    const { items, type, comment } = req.body || {};
+    const order = createOrder({ user: req.tgUser, items, type, comment });
     recentOrders(req.tgUser.id).push(Date.now());
     res.status(201).json(publicOrder(order));
   })
 );
+
+// ---- Mijoz profili: telefon (Telegram kontakti + tasdiq) va yetkazish manzili
+
+const geoHits = new Map();
+function allowGeocode(userId) {
+  const now = Date.now();
+  const list = (geoHits.get(userId) || []).filter((t) => now - t < 10 * 60 * 1000);
+  if (list.length >= 15) return false;
+  list.push(now);
+  geoHits.set(userId, list);
+  return true;
+}
+
+app.get('/api/me', requireUser, (req, res) => {
+  res.json(publicProfile(upsertUser(req.tgUser)));
+});
+
+// Raqam botga Telegram kontakti sifatida kelgan bo'lishi shart (tg_phone). Mijoz uni tasdiqlaydi
+// yoki boshqa raqam kiritadi; ikkala holatda ham shu yerda saqlanadi.
+app.post('/api/me/phone', requireUser, (req, res) => {
+  const user = upsertUser(req.tgUser);
+  if (!user.tg_phone) throw new HttpError(409, 'Avval Telegram orqali raqamingizni ulashing');
+  const phone = normalizePhone(req.body?.phone);
+  if (!phone) throw new HttpError(400, "Telefon raqami noto'g'ri");
+  res.json(publicProfile(savePhone(user.id, phone)));
+});
+
+// Koordinatadan taxminiy manzil matnini topadi (saqlamaydi: mijoz tasdiqlagach /api/me/address saqlaydi)
+app.post(
+  '/api/me/location',
+  requireUser,
+  wrap(async (req, res) => {
+    const lat = Number(req.body?.lat);
+    const lon = Number(req.body?.lon);
+    if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) {
+      throw new HttpError(400, "Joylashuv noto'g'ri");
+    }
+    if (!allowGeocode(req.tgUser.id)) throw new HttpError(429, "Juda ko'p urinish. Birozdan keyin qayta urinib ko'ring.");
+    res.json({ address: await reverseGeocode(lat, lon), lat, lon });
+  })
+);
+
+app.put('/api/me/address', requireUser, (req, res) => {
+  const address = String(req.body?.address || '').trim().slice(0, 300);
+  if (address.length < 5) throw new HttpError(400, "Manzilni to'liq yozing");
+  const lat = req.body?.lat == null ? null : Number(req.body.lat);
+  const lon = req.body?.lon == null ? null : Number(req.body.lon);
+  const valid = lat !== null && lon !== null && Math.abs(lat) <= 90 && Math.abs(lon) <= 180 && Number.isFinite(lat) && Number.isFinite(lon);
+  const user = upsertUser(req.tgUser);
+  res.json(publicProfile(saveAddress(user.id, address, valid ? lat : null, valid ? lon : null)));
+});
 
 app.get('/api/my-orders', requireUser, (req, res) => {
   const ids = db
@@ -108,7 +163,65 @@ admin.get('/stats', (req, res) => {
     .prepare("SELECT COUNT(*) AS c FROM orders WHERE status NOT IN ('done', 'cancelled')")
     .get().c;
 
-  res.json({ ...today, active, byStatus: Object.fromEntries(byStatus.map((r) => [r.status, r.c])) });
+  // So'nggi 7 kun (Toshkent vaqti bilan), bo'sh kunlar ham 0 bilan chiqadi
+  const DAY = 24 * 3600 * 1000;
+  const sinceWeek = new Date(d.getTime() - 6 * DAY - TZ_OFFSET_HOURS * 3600 * 1000).toISOString();
+  const weekRows = db
+    .prepare(
+      `SELECT date(created_at, '+${TZ_OFFSET_HOURS} hours') AS day, COUNT(*) AS orders, COALESCE(SUM(total), 0) AS revenue
+         FROM orders WHERE created_at >= ? AND status != 'cancelled' GROUP BY day`
+    )
+    .all(sinceWeek);
+  const week = [];
+  for (let i = 6; i >= 0; i--) {
+    const day = new Date(d.getTime() - i * DAY).toISOString().slice(0, 10);
+    const row = weekRows.find((r) => r.day === day);
+    week.push({ day, orders: row?.orders || 0, revenue: row?.revenue || 0 });
+  }
+
+  const since30 = new Date(d.getTime() - 29 * DAY - TZ_OFFSET_HOURS * 3600 * 1000).toISOString();
+  const top = db
+    .prepare(
+      `SELECT oi.name AS name, SUM(oi.qty) AS qty
+         FROM order_items oi JOIN orders o ON o.id = oi.order_id
+        WHERE o.created_at >= ? AND o.status != 'cancelled'
+        GROUP BY oi.name ORDER BY qty DESC LIMIT 5`
+    )
+    .all(since30);
+
+  res.json({
+    ...today,
+    active,
+    byStatus: Object.fromEntries(byStatus.map((r) => [r.status, r.c])),
+    week,
+    top,
+  });
+});
+
+admin.get('/customers', (req, res) => {
+  const rows = db
+    .prepare(
+      `SELECT u.id, u.first_name, u.last_name, u.username, u.phone, u.tg_phone, u.address, u.created_at,
+              COUNT(o.id) AS orders,
+              COALESCE(SUM(CASE WHEN o.status != 'cancelled' THEN o.total END), 0) AS spent,
+              MAX(o.created_at) AS last_order
+         FROM users u LEFT JOIN orders o ON o.user_id = u.id
+        GROUP BY u.id
+        ORDER BY last_order IS NULL, last_order DESC, u.created_at DESC
+        LIMIT 200`
+    )
+    .all();
+  res.json(rows);
+});
+
+// Sozlamalar sahifasi uchun: nimalar ulanganini ko'rsatadi (tokenlar ko'rsatilmaydi)
+admin.get('/info', (req, res) => {
+  res.json({
+    kitchenChat: !!config.kitchenChatId,
+    courierChat: !!config.courierChatId,
+    bot: !!config.botToken && !config.disableBot,
+    admins: config.adminIds.length,
+  });
 });
 
 admin.get('/orders', (req, res) => {
